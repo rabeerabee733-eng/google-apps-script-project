@@ -2057,17 +2057,32 @@ function buildWizardReview(){
       return null;
     }
 
-    var catalogRefreshing=false;
-    async function refreshCanonicalCatalog(){
-      if(catalogRefreshing)throw new Error('CATALOG_BUSY');catalogRefreshing=true;
-      try{
-        const response=await fetch(WEB_APP_URL+'?action=catalog',{signal:AbortSignal.timeout(15000)});
-        const data=await response.json();if(!data.ok||!data.canonical||!data.products)throw new Error('CATALOG_UNAVAILABLE');
+    var catalogRefreshing=false, catalogRequest=null, checkingOrder=false;
+    async function loadCanonicalCatalog(){
+      for(var attempt=0;attempt<2;attempt++){
+        var controller=new AbortController();
+        var timer=setTimeout(function(){controller.abort();},attempt===0?12000:18000);
+        try{
+          var response=await fetch(WEB_APP_URL+'?action=catalog',{signal:controller.signal,cache:'no-store'});
+          if(!response.ok)throw new Error('CATALOG_HTTP_'+response.status);
+          var data=await response.json();
+          if(!data.ok||!data.canonical||!data.products)throw new Error('CATALOG_UNAVAILABLE');
+          return data;
+        }catch(error){if(attempt===1)throw error;}finally{clearTimeout(timer);}
+      }
+    }
+    function refreshCanonicalCatalog(){
+      if(catalogRequest)return catalogRequest;
+      catalogRefreshing=true;
+      catalogRequest=applyCanonicalCatalog().finally(function(){catalogRefreshing=false;catalogRequest=null;});
+      return catalogRequest;
+    }
+    async function applyCanonicalCatalog(){
+        const data=await loadCanonicalCatalog();
         const next=PRODUCTS.map(p=>{const live=data.products[p.id];if(!live||!Number.isFinite(live.price)||live.price<=0||typeof live.description!=='string')throw new Error('INVALID_CATALOG');return {...p,...live};});
         const changed=JSON.stringify(PRODUCTS.map(p=>[p.id,p.price,!!p.soldOut]))!==JSON.stringify(next.map(p=>[p.id,p.price,!!p.soldOut]));PRODUCTS=next;
         for(const p of PRODUCTS){const card=document.querySelector('[data-product-id="'+p.id+'"]');if(!card)continue;card.dataset.price=p.price;card.querySelector('.product-price').textContent=p.price+' دنانير';card.querySelector('.product-name').textContent=p.name;const desc=card.querySelector('.product-details p');if(desc)desc.textContent=p.description;card.querySelectorAll('.qty-input,.qty-button').forEach(el=>el.disabled=!!p.soldOut);if(p.soldOut){card.querySelectorAll('.qty-input').forEach(el=>el.value=0);card.querySelector('.product-price').textContent+=' — غير متاح حاليًا';}}
         calculateTotals();return changed;
-      }finally{catalogRefreshing=false;}
     }
     function renderProducts() {
       /*
@@ -2852,24 +2867,16 @@ function buildWizardReview(){
     }
 
     async function submitOrder() {
-      if(catalogRefreshing)return;
-      try{const changed=await refreshCanonicalCatalog();if(changed){showToast('تحدّثت معلومات المنتجات. راجع الملخص ثم أكّد الحجز.');return;}}
-      catch{showError('تعذر التحقق من الأسعار الحالية. حاول مجددًا بعد قليل.');return;}
-
-      if (
-        submitting ||
-        !validateForm()
-      ) {
-        return;
-      }
-
-      if (!navigator.onLine) {
-        showError(
-          'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.'
-        );
-
-        return;
-      }
+      if(submitting||checkingOrder||!validateForm())return;
+      if(!navigator.onLine){showError('لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.');return;}
+      checkingOrder=true;hideError();setSendingState(true);
+      document.getElementById('submit-button').textContent='جارٍ التحقق من الأسعار...';
+      try{
+        const changed=await refreshCanonicalCatalog();
+        if(changed){showToast('تحدّثت معلومات المنتجات. راجع الملخص ثم أكّد الحجز.');return;}
+      }catch(error){
+        showError('تعذر التحقق من الأسعار. لم يُرسل الطلب بعد. أعد المحاولة، أو ارجع لمحادثة واتساب واكتب «موظف» للمساعدة.');return;
+      }finally{checkingOrder=false;setSendingState(false);}
 
       pendingOrder =
         collectOrderData();
@@ -3904,6 +3911,7 @@ function buildWizardReview(){
 
 </body>
 </html>
+
 
 
 

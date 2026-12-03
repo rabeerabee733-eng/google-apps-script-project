@@ -20,6 +20,18 @@ function customerEditStoreToken_(requestId,token) {
   if(!/^[a-f0-9]{64}$/.test(String(token||'')))throw new Error('تعذر إنشاء رابط التعديل. أعد المحاولة.');
   var s=customerEditSheet_(true),r=customerEditFind_(s,1,requestId),edited=r?s.getRange(r,4).getDisplayValue():'';
   s.getRange(r||s.getLastRow()+1,1,1,4).setNumberFormat('@').setValues([[requestId,portalDigest_(token),new Date().toISOString(),edited]]);
+  // Link issuance and notification lookup share the script lock. Keep the
+  // notification's URL aligned so its later read cannot revoke a sent link.
+  var notices=SpreadsheetApp.openById(SHEET_ID).getSheetByName('إشعارات الحجوزات');
+  if(notices&&notices.getLastRow()>1){
+    var rows=notices.getRange(2,1,notices.getLastRow()-1,9).getDisplayValues();
+    rows.forEach(function(row,i){if(row[2]!==requestId)return;
+      var details=JSON.parse(row[4]);
+      var base=PropertiesService.getScriptProperties().getProperty('WA_CUSTOMER_EDIT_URL')||CUSTOMER_EDIT_URL_;
+      details.editUrl=base+'#token='+token;
+      notices.getRange(i+2,5).setValue(JSON.stringify(details));
+    });
+  }
 }
 function customerEditRegister_(data) {
   if(data.customerEditToken)customerEditStoreToken_(data.requestId,String(data.customerEditToken));
@@ -145,6 +157,7 @@ function customerEditApply_(payload,access,notifyWhatsApp) {
       access.tokenSheet.getRange(access.tokenRow,4).setValue(editedAt);
       if(notifyWhatsApp){notification={};customerEditQueueNotice_(old,after,editedAt,notification);}
     } catch(error) {
+      console.error('CUSTOMER_EDIT_SAVE_FAILURE',String(error&&error.stack||error));
       if(notification&&notification.sheet&&notification.row<=notification.sheet.getLastRow())notification.sheet.deleteRow(notification.row);
       if(review)review.sheet.deleteRow(review.row);
       access.tokenSheet.getRange(access.tokenRow,4).setValue(previousEdited);
@@ -196,4 +209,5 @@ function customerEditNotices_(op,d){
   return {ok:true,events:rows.filter(function(r){return r[6]==='pending';}).slice(0,50).map(function(r){return {id:r[0],sender:r[1],targetRequestId:r[2],orderNumber:r[3],text:r[4],createdAt:r[5]};})};
  }finally{lock.releaseLock();}
 }
+
 

@@ -12,6 +12,13 @@ function exportNow(batch='batch_one',revision){const p={ids:[id],batch,from:51,t
 init();assert(!JSON.stringify(sheets[c.CUSTOMER_EDIT_SHEET_].rows).includes(token));for(const t of ['',id,'c'.repeat(64),'<script>'])assert.throws(()=>c.customerEditLoad(t),/رابط/);
 let v=c.customerEditLoad(token);assert(v.productsEditable);assert.equal(v.totals.grandTotal,25);assert(!JSON.stringify(v).includes('PRIVATE'));assert(!('requestId'in v.order));
 let p=body(v);p.items=[{productId:'grade1_bag',qty:3,folderQty:1,paperQty:2,price:0}];p.teachers.push({teacherName:'معلمة أخرى',grade:'صف ثاني',phone:'0770000002'});p.grandTotal=1;p.amountPaid=100;p.status='تم التسليم';p.orderNumber=123;p.requestId='other';p.name='اسم محدث';p.address='=IMPORTXML("bad")';v=c.customerEditSave(p);assert.equal(v.totals.grandTotal,38);assert.equal(getRow()[0],51);assert.equal(getRow()[1],'2026-10-01');assert.equal(getRow()[15],'PRIVATE STAFF NOTES');assert.equal(getRow()[16],id);assert.equal(getRow()[9],1);assert.equal(getRow()[10],2);assert.equal(getRow()[7],"'=IMPORTXML(\"bad\")");assert.equal(v.order.address,'=IMPORTXML("bad")');assert.equal(v.teachers.length,2);assert(audit.some(a=>a[1]==='تعديل طلب بواسطة العميل'));assert.equal(Object.keys(meta).length,0);assert.throws(()=>c.customerEditSave(p),/تغير الطلب/);assert.equal(locked,false);
+// Reissuing a customer link also updates the pending notification atomically.
+c.PropertiesService={getScriptProperties:()=>({getProperty:()=> 'https://example.test/exec?action=editOrder'})};
+sheets['إشعارات الحجوزات']=new Sheet([Array(9).fill('h'),['notice','962790000000',id,'51',JSON.stringify({editUrl:'old',name:'عميل تجريبي'}),'pending'],['other','962790000001','other_request','52',JSON.stringify({editUrl:'unchanged'}),'pending']]);
+locked=true;c.customerEditStoreToken_(id,token);locked=false;
+assert.equal(JSON.parse(sheets['إشعارات الحجوزات'].rows[1][4]).editUrl,'https://example.test/exec?action=editOrder#token='+token);
+assert.equal(JSON.parse(sheets['إشعارات الحجوزات'].rows[1][4]).name,'عميل تجريبي');
+assert.equal(JSON.parse(sheets['إشعارات الحجوزات'].rows[2][4]).editUrl,'unchanged');
 // One token can never select another order. Rotating the link revokes the old one.
 locked=true;c.customerEditStoreToken_(id,second);locked=false;assert.throws(()=>c.customerEditLoad(token),/رابط/);assert.equal(c.customerEditLoad(second).orderNumber,'51');
 init();v=c.customerEditLoad(token);p=body(v);p.items[0].qty=1.5;assert.throws(()=>c.customerEditSave(p),/صحيحة/);p=body(v);p.items[0].paperQty=0;assert.throws(()=>c.customerEditSave(p),/مجموع/);p=body(v);p.teachers.push({id:'another_order_teacher',...fixtures.teacher});p.teachers[1].id='another_order_teacher';assert.throws(()=>c.customerEditSave(p),/أجيال/);
@@ -40,3 +47,4 @@ if(require.main!==module)module.exports={c,init,body,getRow,sheets,token,id,Shee
 init(true,2);v=c.customerEditLoad(token);assert.equal(v.ajyalUnitPrice,2);assert.equal(v.totals.grandTotal,24);p=body(v);p.address="عنوان محدث";v=c.customerEditSave(p);assert.equal(v.totals.grandTotal,24);p=body(v);p.teachers.push({teacherName:"معلمة ثانية",grade:"صف ثاني",phone:"0770000002"});v=c.customerEditSave(p);assert.equal(v.totals.ajyalTotal,4);assert.equal(v.totals.grandTotal,26);
 init(true,3);v=c.customerEditLoad(token);assert.equal(v.ajyalUnitPrice,3);p=body(v);p.address="عنوان محدث";v=c.customerEditSave(p);assert.equal(v.totals.grandTotal,25);
 console.log("PASS: new Ajyal orders cost 2 JOD; historical confirmed 3 JOD orders remain editable without repricing.");
+
