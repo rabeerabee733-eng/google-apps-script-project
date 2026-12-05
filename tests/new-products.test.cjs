@@ -5,8 +5,8 @@ const ids=['monthly_tests_grade1','monthly_tests_grade2','monthly_tests_grade3',
 assert.equal(Object.keys(c.PRODUCTS).length,15);
 assert.deepEqual(Array.from(Object.keys(c.PRODUCTS).slice(0,6)),['grade1_bag','grade2_bag','grade3_bag',...ids.slice(0,3)]);
 const raw=ids.map(productId=>({productId,qty:1,folderQty:0,paperQty:1,price:0.01})),clean=c.sanitizeItems_(raw);assert.equal(clean.ok,true);
-assert.deepEqual(Array.from(clean.items,x=>x.price),[3,3,3,6,6]);assert.ok(clean.items.every(x=>x.paperQty===1&&x.folderQty===0));
-const totals=c.calculateTotals_(clean.items,'عمان',0);assert.equal(totals.productsTotal,21);assert.equal(totals.grandTotal,23);assert.equal(c.calculateTotals_(clean.items,'إربد',0).grandTotal,24);
+assert.deepEqual(Array.from(clean.items,x=>x.price),[3,3,3,6,10]);assert.ok(clean.items.every(x=>x.paperQty===1&&x.folderQty===0));
+const totals=c.calculateTotals_(clean.items,'عمان',0);assert.equal(totals.productsTotal,25);assert.equal(totals.grandTotal,27);assert.equal(c.calculateTotals_(clean.items,'إربد',0).grandTotal,28);
 for(const id of ids)assert.ok(c.itemsText_(clean.items).includes(c.PRODUCTS[id].name));
 assert.equal(c.normalizeAjyal_({enabled:false},clean.items).length,0);assert.throws(()=>c.normalizeAjyal_({enabled:true,teachers:[{teacherName:'معلمة',grade:'صف أول',phone:'0790000000'}]},clean.items));
 assert.equal(c.sanitizeItems_([...raw,raw[0]]).ok,false);assert.equal(c.sanitizeItems_([{productId:'invented',qty:1}]).ok,false);
@@ -21,4 +21,5 @@ for(const productId of ids.slice(3)){
  for(const result of [paper,bound,mixed]){assert(result.ok);assert.equal(c.calculateTotals_(result.items,'عمان',0).productsTotal,c.PRODUCTS[productId].price*2);}
  assert.equal(c.sanitizeItems_([{productId,qty:2,folderQty:0,paperQty:0}]).ok,false);assert.equal(c.sanitizeItems_([{productId,qty:2,folderQty:2,paperQty:1}]).ok,false);
 }
-console.log('PASS: five live SKUs, trusted totals 21 + delivery, independent Ajyal, duplicate/sold-out validation, retained admin overrides, seasonal data, all frontend scripts and category order.');
+console.log('PASS: five live SKUs, trusted totals 25 + delivery, independent Ajyal, duplicate/sold-out validation, retained admin overrides, seasonal data, all frontend scripts and category order.');
+
