@@ -3875,8 +3875,9 @@ function buildWizardReview(){
     function copyCustomerBookingLink(){if(!lastOrder?.customerEditUrl)return;navigator.clipboard.writeText(lastOrder.customerEditUrl).then(function(){showToast('تم نسخ رابط تعديل طلبك');}).catch(function(){fallbackCopy(lastOrder.customerEditUrl);});}
 
     function createRequestId() {
+      const referredByKaram = new URLSearchParams(window.location.search).get('karam') === '0798382004';
       return (
-        'req_' +
+        (referredByKaram ? 'req_wa0798382004_' : 'req_') +
         Date.now() +
         '_' +
         Math.random()
