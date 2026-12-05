@@ -153,12 +153,12 @@ function waOrderAccess_(d){
 }
 function waEditableOrder_(d){
   try{var a=waOrderAccess_(d),r=a.values,state=customerEditState_(r),teachers=customerEditTeachers_(r[16]),parsed=customerEditParse_(r,teachers);
-    return {ok:true,orderNumber:String(r[0]),targetRequestId:r[16],revision:customerEditRevision_(r,teachers),locked:state.locked,printed:state.printed,canCreateNew:state.canCreateNew,status:state.status,productsEditable:parsed.editable,
+    return {ok:true,orderNumber:String(r[0]),targetRequestId:r[16],revision:customerEditRevision_(r,teachers),locked:state.locked,printed:state.printed,canCreateNew:state.canCreateNew,status:state.status,productsEditable:parsed.editable,secondaryPhoneEditable:true,
       order:{name:r[2],phone:r[3],altPhone:r[4],governorate:r[5],district:r[6],address:r[7],notes:'',items:parsed.items.map(function(i){return {productId:i.productId,qty:i.qty,folderQty:i.folderQty,paperQty:i.paperQty};})},itemsText:r[14],totals:parsed.totals};
   }catch(e){return waFail_(e.message);}
 }
 function waPrepareEdit_(a,raw){
-  var row=a.values,teachers=customerEditTeachers_(row[16]),parsed=customerEditParse_(row,teachers),order=Object.assign({},raw,{phone:row[3],altPhone:row[4]}),clean,totals;
+  var row=a.values,teachers=customerEditTeachers_(row[16]),parsed=customerEditParse_(row,teachers),order=Object.assign({},raw,{phone:row[3],altPhone:Object.prototype.hasOwnProperty.call(raw,'altPhone')?raw.altPhone:row[4]}),clean,totals;
   if(parsed.editable){clean=waCleanOrder_(order);var active=teachers.filter(function(t){return t.values[5]!=='ملغي';}).map(function(t){return {id:t.values[0],teacherName:t.values[2],phone:t.values[4],grade:t.values[9]};});
     customerEditAjyalPlan_(teachers,active,clean.items,row);totals=calculateTotals_(clean.items,clean.order.governorate,active.length,parsed.totals.ajyalUnitPrice);clean.totals=totals;clean.teachers=active;
   }else{

@@ -18,3 +18,8 @@ init(false);q=quote({address:'تجربة انقطاع'});const apply=c.customerE
 console.log('PASS: conversational updates preserve row/id/Ajyal/private notes, sender ownership, dispatch lock race, stale revision, idempotency, pending write recovery, custom orders and exactly one open order per number.');
 
 init(true,2);q=quote({address:"عنوان جديد",items:[{productId:"grade1_bag",qty:3,folderQty:1,paperQty:2}]});assert.equal(q.totals.grandTotal,34);result=c.waEditCommit_(q);assert.equal(result.result,"success");assert.equal(Number(getRow()[13]),34);
+
+// Secondary contact changes keep ownership, totals and private notes intact.
+init(false);const originalTotal=getRow()[13];q=quote({altPhone:'0781234567',phone:'0771234567'});assert.equal(q.order.phone,'0790000000');assert.equal(q.order.altPhone,'0781234567');assert.equal(c.waEditCommit_(q).result,'success');assert.equal(getRow()[4],'0781234567');assert.equal(getRow()[13],originalTotal);assert.equal(getRow()[15],'PRIVATE STAFF NOTES');assert.equal(load().secondaryPhoneEditable,true);
+q=quote({address:'عنوان لاحق'});assert.equal(q.order.altPhone,'0781234567');assert.equal(c.waEditCommit_(q).result,'success');assert.equal(getRow()[4],'0781234567');
+const owner=load();for(const altPhone of ['123','0790000000']){const rejected=c.waEditQuote_({sender,requestId:'wa_invalid',edit:{orderNumber:owner.orderNumber,targetRequestId:owner.targetRequestId,revision:owner.revision},order:{...owner.order,altPhone}},key);assert.equal(rejected.ok,false);assert.equal(getRow()[4],'0781234567');}
