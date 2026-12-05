@@ -1917,7 +1917,8 @@
     };
 
     var pendingOrder = null;
-    var formOpenedAt = Date.now();
+    var formOpenedAt = 0;
+    var formStartedTick = performance.now();
     var clientId = getOrCreateClientId();
     var lastOrder = null;
     var lastOrderNumber = '';
@@ -2866,16 +2867,49 @@ function buildWizardReview(){
       };
     }
 
+    async function refreshFormTiming() {
+      // Measure duration with a monotonic clock; the phone's date may be wrong.
+      var remaining = 1500 - (performance.now() - formStartedTick);
+      if (remaining > 0) await new Promise(function(resolve) { setTimeout(resolve, remaining); });
+      for (var attempt = 0; attempt < 2; attempt++) {
+        var controller = new AbortController();
+        var timer = setTimeout(function() { controller.abort(); }, 12000);
+        try {
+          var response = await fetch(WEB_APP_URL + '?action=ping&_=' + Math.random().toString(36).slice(2), {
+            signal: controller.signal, cache: 'no-store'
+          });
+          if (!response.ok) throw new Error('FORM_TIME_HTTP_' + response.status);
+          var data = await response.json();
+          var serverTime = typeof data.time === 'string' ? Date.parse(data.time) : NaN;
+          if (!data.ok || !Number.isFinite(serverTime) || serverTime <= 0) throw new Error('INVALID_SERVER_TIME');
+          // Renew an old tab's submission window without discarding its draft.
+          // Keep the server's minimum duration check and leave an hour of headroom.
+          var elapsed = Math.min(performance.now() - formStartedTick, 60 * 60 * 1000);
+          formOpenedAt = serverTime - elapsed;
+          return;
+        } catch (error) {
+          if (attempt === 1) throw error;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+
     async function submitOrder() {
       if(submitting||checkingOrder||!validateForm())return;
       if(!navigator.onLine){showError('لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.');return;}
       checkingOrder=true;hideError();setSendingState(true);
-      document.getElementById('submit-button').textContent='جارٍ التحقق من الأسعار...';
+      document.getElementById('submit-button').textContent='جارٍ التحقق من الحجز...';
       try{
-        const changed=await refreshCanonicalCatalog();
+        const results=await Promise.allSettled([refreshCanonicalCatalog(),refreshFormTiming()]);
+        if(results[0].status==='rejected')throw new Error('CATALOG_UNAVAILABLE');
+        if(results[1].status==='rejected')throw new Error('FORM_TIME_UNAVAILABLE');
+        const changed=results[0].value;
         if(changed){showToast('تحدّثت معلومات المنتجات. راجع الملخص ثم أكّد الحجز.');return;}
       }catch(error){
-        showError('تعذر التحقق من الأسعار. لم يُرسل الطلب بعد. أعد المحاولة، أو ارجع لمحادثة واتساب واكتب «موظف» للمساعدة.');return;
+        showError(error.message==='FORM_TIME_UNAVAILABLE'
+          ? 'تعذر الاتصال بخادم الحجز. بياناتك ما زالت موجودة ولم يُرسل الطلب بعد. اضغط «تأكيد الحجز» للمحاولة مجددًا.'
+          : 'تعذر التحقق من الأسعار. بياناتك ما زالت موجودة ولم يُرسل الطلب بعد. اضغط «تأكيد الحجز» للمحاولة مجددًا.');return;
       }finally{checkingOrder=false;setSendingState(false);}
 
       pendingOrder =
@@ -3123,6 +3157,10 @@ function buildWizardReview(){
         response.result !==
           'success'
       ) {
+        if (response && response.code === 'INVALID_FORM_TIME') {
+          showError('انتهت جلسة إرسال الطلب دون تسجيل الحجز. بياناتك ما زالت موجودة؛ اضغط «تأكيد الحجز» للمحاولة مجددًا.');
+          return;
+        }
         showError(
           response &&
           response.message
@@ -3200,8 +3238,8 @@ function buildWizardReview(){
       lastOrder.customerEditUrl=response.customerEditReady&&lastOrder.customerEditToken?'https://script.google.com/macros/s/AKfycbwDt7zZSakpbNgJG6HWfcOmwCr85oLmPKX9op0vTjqAtsM0twWqpVhSjJt2TG1i42ZiKA/exec?action=editOrder#token='+lastOrder.customerEditToken:'';
       clearBookingDraft();
       fillSuccessScreen();
-      formOpenedAt =
-        Date.now();
+      formOpenedAt = 0;
+      formStartedTick = performance.now();
 
       showScreen(
         'success'
