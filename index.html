@@ -1205,6 +1205,38 @@
 .contact-field.wizard-ajyal-choice .ajyal-price-badge{background:#bae6fd;color:#0c4a6e!important}
 .contact-field.wizard-ajyal-choice input[type=checkbox]{accent-color:#0284c7}
 .contact-field.wizard-ajyal-choice #ajyal-count{border-color:#7dd3fc}
+
+/* Two steps: customer details and final review share one page. */
+.wizard-progress{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wizard-step-button.active{background:#1746a2;border-color:#1746a2;color:#fff}
+.wizard-step-button.complete{background:#dcfce7;border-color:#22c55e;color:#14532d}
+#wizard-contact{background:#f8fafc;border:1px solid #cbd5e1}
+.booking-section{--section-color:#1d4ed8;--section-bg:#dbeafe;border:2px solid var(--section-color);border-radius:15px;overflow:hidden;margin-top:20px;background:var(--section-bg)}
+.booking-delivery{--section-color:#0f766e;--section-bg:#ccfbf1}
+.booking-notes{--section-color:#a16207;--section-bg:#fef3c7}
+.booking-section-title{margin:0;padding:12px 18px;background:var(--section-color);color:#fff;font-size:18px;line-height:1.8}
+.booking-section>.form-grid{padding:16px;gap:14px}
+.booking-section .contact-field{padding:0;border:0;background:transparent;margin:0}
+.booking-section .field-label{color:#10253e;font-weight:800}
+.booking-section .field-icon{background:#fff}
+.booking-section input,.booking-section select,.booking-section textarea{background:#fff;border:2px solid var(--section-color);color:#10253e}
+.booking-section input:focus,.booking-section select:focus,.booking-section textarea:focus{outline:3px solid #2563eb;outline-offset:2px}
+.booking-section small{color:#233953;line-height:1.8}
+#wizard-teacher-card{border:2px solid #7e22ce;background:#f3e8ff}
+#wizard-teacher-card>.section-title{color:#581c87}
+#wizard-teacher-card .ajyal-teacher{border-color:#a855f7}
+#wizard-teacher-card summary{background:#e9d5ff;color:#581c87}
+#wizard-review{background:#ecfdf5;border:2px solid #15803d}
+#wizard-review>.section-title{color:#14532d}
+#wizard-review .review-block{background:#fff;border-color:#86cfa0}
+#wizard-review .review-edit{color:#1756b8;font-weight:800}
+#wizard-review .booking-season{background:#14532d;color:#fff}
+.booking-total h3{margin-top:0;color:#14532d}
+.booking-total-final{margin-top:8px;border-top:2px solid #15803d;color:#14532d;font-size:18px;font-weight:800}
+.booking-confirm-note{color:#14532d;font-size:14px;font-weight:700;line-height:1.9}
+#submit-button{background:#15803d;color:#fff;font-weight:800}
+#submit-button:hover{background:#166534}
+@media(max-width:768px){.booking-section>.form-grid{padding:13px}.booking-section-title{font-size:17px}.booking-total-final{font-size:17px}.wizard-step-button{font-size:13px}.wizard-nav-total strong{color:#14532d}}
 </style>
 </head>
 
@@ -1933,15 +1965,17 @@ function initializeWizard(){
   if(cards.length!==3)return;
   var products=cards[0],contact=cards[1],sidebar=cards[2];
   var progress=wizardElement('nav','wizard-progress');progress.setAttribute('aria-label','خطوات الحجز');
-  ['اختيار المنتجات','البيانات وأجيال','المراجعة والتأكيد'].forEach(function(label,i){var b=wizardElement('button','wizard-step-button',(i+1)+'  '+label);b.type='button';b.onclick=function(){navigateWizard(i+1);};progress.append(b);});
+  ['اختيار المنتجات','البيانات وتأكيد الحجز'].forEach(function(label,i){var b=wizardElement('button','wizard-step-button',(i+1)+'  '+label);b.type='button';b.onclick=function(){navigateWizard(i+1);};progress.append(b);});
   var layout=wizardElement('div','wizard-layout');layout.id='wizard-layout';
   var content=wizardElement('div','wizard-content');layout.append(content,sidebar);sidebar.classList.add('wizard-sidebar');
   products.dataset.wizardStep='1';contact.dataset.wizardStep='2';
   var teacherCard=wizardElement('section','card wizard-teachers');teacherCard.dataset.wizardStep='2';teacherCard.id='wizard-teacher-card';teacherCard.append(wizardElement('h2','section-title','بيانات المعلمين المشتركين في أجيال'));
   var ajyalFields=document.getElementById('ajyal-fields');teacherCard.append(ajyalFields);
   var service=document.getElementById('ajyal-enabled').closest('.contact-field');service.classList.add('wizard-ajyal-choice');products.append(service);
-  content.append(products,teacherCard,contact);
-  var review=wizardElement('section','card wizard-review');review.dataset.wizardStep='3';review.id='wizard-review';content.append(review);
+  contact.id='wizard-contact';
+  groupBookingFields(contact);
+  content.append(products,contact,teacherCard);
+  var review=wizardElement('section','card wizard-review');review.dataset.wizardStep='2';review.id='wizard-review';content.append(review);
   var tabs=wizardElement('div','product-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','فئات المنتجات');
   [["all", "كل المنتجات"], ["bags", "حقائب المعلم"], ["monthly", "الاختبارات الشهرية"], ["prep", "التحضير اليومي"], ["english", "تحضير اللغة الإنجليزية"], ["kindergarten", "رياض الأطفال"], ["cards", "الوسائل والبطاقات التعليمية"]].forEach(function(pair){var b=wizardElement('button','product-tab',pair[1]);b.type='button';b.dataset.category=pair[0];b.onclick=function(){filterProductCategory(pair[0]);};tabs.append(b);});products.insertBefore(tabs,products.querySelector('#products-container'));
   var choices=wizardElement('div','selected-products');choices.id='wizard-selected-products';sidebar.insertBefore(choices,sidebar.querySelector('.summary-layout'));
@@ -1949,12 +1983,27 @@ function initializeWizard(){
   var error=sidebar.querySelector('#error-box');main.append(progress,error,layout);
   var nav=wizardElement('div','wizard-nav');var total=wizardElement('div','wizard-nav-total');total.append(wizardElement('span','','الإجمالي الحالي'),wizardElement('strong','','0 د.أ'));total.lastChild.id='wizard-footer-total';
   var controls=wizardElement('div','wizard-controls');var prev=wizardElement('button','wizard-prev','السابق');prev.id='wizard-prev';prev.type='button';prev.onclick=function(){navigateWizard(wizardStep-1);};
-  var next=wizardElement('button','main-button wizard-next','التالي: البيانات وأجيال');next.id='wizard-next';next.type='button';next.onclick=function(){navigateWizard(wizardStep+1);};
-  var submit=document.getElementById('submit-button');submit.textContent='تأكيد الحجز';controls.append(prev,next,submit);nav.append(total,controls,wizardElement('small','wizard-assurance','يمكنك مراجعة الطلب قبل التأكيد'));sidebar.append(nav);
+  var next=wizardElement('button','main-button wizard-next','التالي: البيانات والتأكيد');next.id='wizard-next';next.type='button';next.onclick=function(){navigateWizard(wizardStep+1);};
+  var submit=document.getElementById('submit-button');submit.textContent='تأكيد الحجز';controls.append(prev,next,submit);nav.append(total,controls,wizardElement('small','wizard-assurance','راجع بياناتك وملخص طلبك ثم أكّد الحجز من هذه الصفحة'));sidebar.append(nav);
   contact.querySelector('.section-title').lastElementChild.textContent='بيانات صاحب الحجز والتوصيل';
   document.getElementById('name').placeholder='اسم صاحب الحجز';
-  main.addEventListener('input',function(e){clearFieldError(e.target);decorateAjyalCards();});main.addEventListener('change',function(e){clearFieldError(e.target);decorateAjyalCards();});
+  main.addEventListener('input',function(e){clearFieldError(e.target);decorateAjyalCards();if(wizardStep===2)buildWizardReview();});main.addEventListener('change',function(e){clearFieldError(e.target);decorateAjyalCards();if(wizardStep===2)buildWizardReview();});
   filterProductCategory('all');setWizardStep(1,false);refreshWizardSummary();
+}
+function groupBookingFields(contact){
+  var grid=contact.querySelector('.form-grid');
+  [
+    ['booking-customer','بيانات صاحب الحجز',['name','phone','altPhone']],
+    ['booking-delivery','عنوان التوصيل',['governorate','district','address']],
+    ['booking-notes','ملاحظات إضافية',['notes']]
+  ].forEach(function(group){
+    var section=wizardElement('section','booking-section '+group[0]);
+    var heading=wizardElement('h3','booking-section-title',group[1]);heading.id=group[0]+'-title';section.setAttribute('aria-labelledby',heading.id);
+    var fields=wizardElement('div','form-grid');section.append(heading,fields);
+    group[2].forEach(function(id){fields.append(document.getElementById(id).closest('.contact-field'));});
+    contact.append(section);
+  });
+  if(grid&&!grid.children.length)grid.remove();
 }
 function filterProductCategory(category){
   document.querySelectorAll('.product-tab').forEach(function(b){b.classList.toggle('active',b.dataset.category===category);b.setAttribute('aria-pressed',b.dataset.category===category?'true':'false');});
@@ -1977,8 +2026,8 @@ function validateWizardDetails(){
   return true;
 }
 function navigateWizard(target){
-  if(submitting||target<1||target>3)return;
-  if(target>wizardStep){if(wizardStep===1&&!validateProductStep())return;if(target===3){if(wizardStep===1){setWizardStep(2,true);return;}if(!validateWizardDetails())return;}}
+  if(submitting||checkingOrder||target<1||target>2)return;
+  if(target>wizardStep&&!validateProductStep())return;
   setWizardStep(target,true);
 }
 function setWizardStep(step,scroll){
@@ -1986,8 +2035,8 @@ function setWizardStep(step,scroll){
   document.querySelectorAll('[data-wizard-step]').forEach(function(el){el.hidden=Number(el.dataset.wizardStep)!==step;});
   document.getElementById('wizard-teacher-card').hidden=step!==2||selectedAjyalCount()===0;
   document.querySelectorAll('.wizard-step-button').forEach(function(b,i){b.classList.toggle('active',i+1===step);b.classList.toggle('complete',i+1<step);b.setAttribute('aria-current',i+1===step?'step':'false');});
-  document.getElementById('wizard-prev').hidden=step===1;document.getElementById('wizard-next').hidden=step===3;document.getElementById('submit-button').hidden=step!==3;
-  document.getElementById('wizard-next').textContent=step===1?'التالي: البيانات وأجيال':'التالي: مراجعة الطلب';hideError();refreshWizardSummary();if(step===3)buildWizardReview();if(scroll)document.querySelector('.wizard-progress').scrollIntoView({behavior:'smooth',block:'start'});
+  document.getElementById('wizard-prev').hidden=step===1;document.getElementById('wizard-next').hidden=step===2;document.getElementById('submit-button').hidden=step!==2;
+  document.getElementById('wizard-next').textContent='التالي: البيانات والتأكيد';hideError();refreshWizardSummary();if(scroll)document.querySelector('.wizard-progress').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function decorateAjyalCards(){
   document.querySelectorAll('.ajyal-teacher').forEach(function(card,i){var details=card.querySelector('details');if(!details){details=document.createElement('details');details.open=i===0;var summary=wizardElement('summary');var heading=card.querySelector('h3');heading.remove();var body=wizardElement('div','teacher-fields-body');while(card.firstChild)body.append(card.firstChild);details.append(summary,body);card.append(details);card.style.cssText='';}
@@ -1999,14 +2048,17 @@ function refreshWizardSummary(){
   document.querySelectorAll('.product-card').forEach(function(card){var q=card.querySelector('.qty-total');card.classList.toggle('is-selected',q&&Number(q.value)>0);});
   document.getElementById('wizard-footer-total').textContent=document.getElementById('grand-total').textContent;
   if(!getValue('governorate'))document.getElementById('delivery-fee').textContent='تُحدد بعد اختيار المحافظة';
-  decorateAjyalCards();if(wizardStep===3)buildWizardReview();
+  decorateAjyalCards();if(wizardStep===2)buildWizardReview();
 }
 function buildWizardReview(){
   var review=document.getElementById('wizard-review');if(!review)return;review.replaceChildren();review.append(wizardElement('h2','section-title','راجع طلبك قبل التأكيد'));if(collectItems().some(function(i){return /^grade[123]_bag$|^prep_grade[123]$|^(?:english|kindergarten)_preparation$/.test(i.productId);}))review.append(wizardElement('p','booking-season','التحضير وحقائب المعلم للحجوزات القادمة: الفصل الدراسي الثاني من العام الدراسي 2026/2027'));
   function section(title,step){var block=wizardElement('div','review-block'),header=wizardElement('div','review-heading');header.append(wizardElement('h3','',title));var edit=wizardElement('button','review-edit','تعديل');edit.type='button';edit.onclick=function(){navigateWizard(step);};header.append(edit);block.append(header);review.append(block);return block;}
   var prod=section('المنتجات والخدمات',1);collectItems().forEach(function(item){var p=findProductById(item.productId);prod.append(wizardElement('p','',p.name+' × '+item.qty+(p.splitAllowed?' — مجلد: '+item.folderQty+' / غير مجلد: '+item.paperQty:'')));});prod.append(wizardElement('p','',selectedAjyalCount()?'أجيال: '+selectedAjyalCount()+' مشترك — '+selectedAjyalCount()*2+' د.أ':'خدمة أجيال: غير مختارة'));
-  var data=section('صاحب الحجز والتوصيل',2);data.append(wizardElement('p','',getValue('name')+' — '+getValue('phone')),wizardElement('p','',getValue('governorate')+' / '+getValue('district')),wizardElement('p','',getValue('address')));if(getValue('notes'))data.append(wizardElement('p','',getValue('notes')));
-  if(selectedAjyalCount()){var teachers=section('المعلمون المشتركون في أجيال',2);collectAjyalTeachers().forEach(function(t){teachers.append(wizardElement('p','',t.teacherName+' — '+t.grade+' — '+t.phone));});}
+  var totals=getCurrentTotals(),cost=wizardElement('div','review-block booking-total');cost.append(wizardElement('h3','','قيمة الحجز'));
+  [['المنتجات',totals.productsTotal],['خدمة أجيال',totals.ajyalTotal],['التوصيل',getValue('governorate')?totals.deliveryFee:null],['الإجمالي',getValue('governorate')?totals.grandTotal:null]].forEach(function(pair,i){
+    var row=wizardElement('div','summary-row'+(i===3?' booking-total-final':''));row.append(wizardElement('span','',pair[0]),wizardElement('strong','',pair[1]===null?'بعد اختيار المحافظة':pair[1]+' دنانير'));cost.append(row);
+  });review.append(cost);
+  review.append(wizardElement('p','booking-confirm-note','بعد تعبئة البيانات أعلاه، اضغط «تأكيد الحجز» لإرسال طلبك.'));
 }
 
 
@@ -2896,7 +2948,9 @@ function buildWizardReview(){
     }
 
     async function submitOrder() {
-      if(submitting||checkingOrder||!validateForm())return;
+      if(submitting||checkingOrder)return;
+      if(wizardStep!==2){navigateWizard(2);return;}
+      if(!validateWizardDetails())return;
       if(!navigator.onLine){showError('لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.');return;}
       checkingOrder=true;hideError();setSendingState(true);
       document.getElementById('submit-button').textContent='جارٍ التحقق من الحجز...';

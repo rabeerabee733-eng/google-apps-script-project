@@ -18,9 +18,9 @@ function fixture({age = 60000, skew = 0, fetch, changed = false} = {}) {
     setTimeout(fn, ms) { if (ms <= 1500) { tick += ms; return setTimeout(fn, 0); } return setTimeout(fn, ms); },
     clearTimeout, fetch: fetch || (async () => ({ok: true, json: async () => ({ok: true, time: new Date(serverNow).toISOString()})})),
     WEB_APP_URL: 'https://booking.test/exec', formStartedTick: 0, formOpenedAt: 0,
-    pendingOrder: null, submitting: false, checkingOrder: false,
+    pendingOrder: null, submitting: false, checkingOrder: false, wizardStep: 2,
     document: {getElementById: () => ({textContent: ''})}, navigator: {onLine: true},
-    validateForm: () => true, hideError() {}, setSendingState() {}, stopStatusPolling() {},
+    validateWizardDetails: () => true, hideError() {}, setSendingState() {}, stopStatusPolling() {},
     showError: message => errors.push(message), showToast: message => notices.push(message),
     refreshCanonicalCatalog: async () => changed,
     collectOrderData() { return {...fields, requestId: 'one-request', customerEditToken: 'same-token', formOpenedAt: c.formOpenedAt}; },
@@ -111,5 +111,25 @@ test('catalog changes still require review before any order is posted', async ()
   await c.submitOrder();
   assert.equal(posted.length, 0);
   assert.equal(notices.length, 1);
+  assert.equal(c.checkingOrder, false);
+});
+
+test('confirmation from the products step opens details without submitting', async () => {
+  const {c, posted} = fixture();
+  c.wizardStep = 1;
+  let target;
+  c.navigateWizard = step => { target = step; };
+  await c.submitOrder();
+  assert.equal(target, 2);
+  assert.equal(posted.length, 0);
+});
+
+test('incomplete details cannot bypass validation in the combined page', async () => {
+  const {c, posted} = fixture();
+  let checks = 0;
+  c.validateWizardDetails = () => { checks++; return false; };
+  await c.submitOrder();
+  assert.equal(checks, 1);
+  assert.equal(posted.length, 0);
   assert.equal(c.checkingOrder, false);
 });
