@@ -1,0 +1,139 @@
+<dialog id="accountPaymentDialog" class="fin-dialog" dir="rtl" aria-labelledby="accountPaymentTitle">
+ <div class="fin-head"><h2 id="accountPaymentTitle">دفعة من الحساب</h2><button class="btn dark" id="accountPaymentClose" type="button">إغلاق</button></div>
+ <p id="accountPaymentCustomer"></p><p id="accountPaymentNotice" class="fin-notice" role="status" aria-live="polite"></p>
+ <form id="accountPaymentForm">
+  <div class="fin-grid">
+   <label>مبلغ الدفعة (د.أ)<input id="accountPaymentAmount" required inputmode="decimal" maxlength="14"></label>
+   <label>تاريخ الدفعة<input id="accountPaymentDate" type="date" required></label>
+   <label>وقت الدفعة<input id="accountPaymentTime" type="time" required></label>
+   <label>طريقة الدفع<select id="accountPaymentMethod" required></select></label>
+   <label>رقم الإيصال (اختياري)<input id="accountPaymentReference" maxlength="180"></label>
+   <label>ملاحظة (اختياري)<input id="accountPaymentNotes" maxlength="500"></label>
+  </div>
+  <p id="accountPaymentPreview" class="fin-preview" aria-live="polite"></p>
+  <button id="accountPaymentSave" type="submit" class="btn gold">تسجيل الدفعة وخصمها</button>
+ </form>
+ <section id="accountPaymentDetails" hidden>
+  <p id="accountPaymentDescription"></p><ol id="accountPaymentHistory" class="fin-history"></ol>
+  <form id="accountPaymentVoidForm"><label>سبب إلغاء الدفعة<textarea id="accountPaymentReason" required maxlength="500"></textarea></label><button type="submit" class="btn dark">إلغاء الدفعة وإعادة المبلغ للذمة</button></form>
+ </section>
+</dialog>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const selector = $('fin-account-select'), content = $('fin-account-content');
+ if (!selector || !content) return;
+ const dialog = $('accountPaymentDialog');
+ const money = value => (value / 1000).toFixed(3) + ' د.أ';
+ const button = document.createElement('button');
+ button.type = 'button'; button.className = 'btn gold'; button.id = 'accountPaymentOpen';
+ button.textContent = '＋ دفعة من الحساب'; content.prepend(button);
+ let busy = false, epoch = 0, sequence = 0, selected = null, pending = null;
+ function notice(text, error = false) {
+  $('accountPaymentNotice').textContent = text;
+  $('accountPaymentNotice').dataset.error = String(error);
+ }
+ function setBusy(value) {
+  busy = value;
+  dialog.querySelectorAll('input,select,textarea,button').forEach(element => element.disabled = value);
+  button.disabled = value;
+ }
+ function amount() {
+  const text = $('accountPaymentAmount').value.trim().replace(/[٠-٩]/g, digit => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit)).replace(/٫/g, '.');
+  return /^\d{1,7}(\.\d{1,3})?$/.test(text) ? Math.round(Number(text) * 1000) : NaN;
+ }
+ function preview() {
+  const paid = amount(), balance = selected?.balance || 0;
+  const valid = Number.isSafeInteger(paid) && paid > 0 && paid <= balance;
+  $('accountPaymentAmount').setCustomValidity(valid ? '' : 'أدخل دفعة موجبة لا تتجاوز رصيد حساب الزبون.');
+  $('accountPaymentPreview').textContent = 'الرصيد قبل الدفعة ' + money(balance) + ' — الرصيد بعدها ' + (valid ? money(balance - paid) : '—');
+ }
+ async function rpc(name, args) {
+  const currentEpoch = epoch;
+  const result = await AdminPortal.rpc(name, args);
+  if (epoch !== currentEpoch || !AdminPortal.isNative()) throw Error('انتهت الجلسة.');
+  return result;
+ }
+ button.onclick = async () => {
+  if (busy || !selector.value || !AdminPortal.isNative()) return;
+  const key = selector.value, seq = ++sequence;
+  pending = null; selected = null; notice('جارٍ تحميل رصيد الحساب…');
+  $('accountPaymentForm').hidden = true; $('accountPaymentDetails').hidden = true;
+  $('accountPaymentTitle').textContent = 'دفعة من الحساب';
+  $('accountPaymentCustomer').textContent = selector.selectedOptions[0].textContent;
+  dialog.showModal(); setBusy(true);
+  try {
+   const data = await rpc('adminFinanceList', [{kind:'customer', customerKey:key}]);
+   if (seq !== sequence || key !== selector.value) return;
+   const customer = data.customers.find(row => row.key === key);
+   if (!customer) throw Error('تعذر العثور على حساب الزبون.');
+   selected = {key, name:customer.name, balance:data.summary.balance};
+   $('accountPaymentForm').reset(); $('accountPaymentForm').hidden = false;
+   $('accountPaymentDate').value = data.today; $('accountPaymentDate').max = data.today;
+   $('accountPaymentTime').value = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Amman', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date());
+   $('accountPaymentMethod').replaceChildren(...data.methods.map(method => new Option(method, method)));
+   preview(); notice(selected.balance > 0 ? '' : 'حساب الزبون مسدد بالكامل.');
+  } catch (error) { if (seq === sequence) notice(error.message, true); }
+  finally { if (seq === sequence) setBusy(false); }
+ };
+ $('accountPaymentAmount').oninput = preview;
+ async function save(body) {
+  if (busy || !selected || !AdminPortal.isNative()) return;
+  const seq = sequence, serialized = JSON.stringify(body);
+  if (!pending || pending.serialized !== serialized) pending = {serialized, id:body.id || 'fin_' + crypto.randomUUID(), opId:'op_' + crypto.randomUUID()};
+  setBusy(true); notice('جارٍ تسجيل الدفعة…');
+  try {
+   await rpc('adminFinanceSave', [{...body, id:pending.id, opId:pending.opId}]);
+   if (seq !== sequence) return;
+   pending = null; dialog.close(); clearDownload();
+   $('fin-customer-status').value = ''; $('fin-customer-query').value = '';
+   $('fin-customer-refresh').click();
+  } catch (error) { if (seq === sequence) notice(error.message, true); }
+  finally { if (seq === sequence) setBusy(false); }
+ }
+ function clearDownload() {
+  const link = $('fin-pdf-download');
+  if (link) { link.hidden = true; link.removeAttribute('href'); }
+ }
+ $('accountPaymentForm').onsubmit = event => {
+  event.preventDefault(); preview();
+  if (!$('accountPaymentForm').reportValidity() || !selected) return;
+  save({kind:'customer', action:'accountPay', data:{customerKey:selected.key, amount:$('accountPaymentAmount').value, date:$('accountPaymentDate').value, time:$('accountPaymentTime').value, method:$('accountPaymentMethod').value, reference:$('accountPaymentReference').value.trim(), notes:$('accountPaymentNotes').value.trim()}});
+ };
+ document.addEventListener('click', async event => {
+  const target = event.target.closest('[data-account-payment-id]');
+  if (!target || busy || !AdminPortal.isNative()) return;
+  const seq = ++sequence; pending = null; selected = null;
+  $('accountPaymentForm').hidden = true; $('accountPaymentDetails').hidden = true;
+  $('accountPaymentTitle').textContent = 'تفاصيل دفعة من الحساب';
+  $('accountPaymentCustomer').textContent = ''; notice('جارٍ فتح الدفعة…');
+  dialog.showModal(); setBusy(true);
+  try {
+   const record = await rpc('adminFinanceGet', ['customer', target.dataset.accountPaymentId]);
+   if (seq !== sequence) return;
+   if (!record.accountPayment) throw Error('السجل المحدد ليس دفعة من الحساب.');
+   selected = record; $('accountPaymentDetails').hidden = false;
+   $('accountPaymentCustomer').textContent = record.payee;
+   $('accountPaymentDescription').textContent = [money(record.amount), record.date, record.time, record.method, record.reference, record.notes, record.cancelled ? 'ملغاة' : 'مسجلة'].filter(Boolean).join(' · ');
+   $('accountPaymentHistory').replaceChildren(...record.history.map(entry => {
+    const item = document.createElement('li');
+    item.textContent = (entry.action === 'accountVoid' ? 'إلغاء الدفعة' : 'تسجيل الدفعة') + ' · ' + new Date(entry.at).toLocaleString('ar-JO', {timeZone:'Asia/Amman'}) + (entry.reason ? ' · ' + entry.reason : '');
+    return item;
+   }));
+   $('accountPaymentVoidForm').hidden = record.cancelled; $('accountPaymentReason').value = ''; notice('');
+  } catch (error) { if (seq === sequence) notice(error.message, true); }
+  finally { if (seq === sequence) setBusy(false); }
+ });
+ $('accountPaymentVoidForm').onsubmit = event => {
+  event.preventDefault();
+  save({kind:'customer', action:'accountVoid', id:selected.id, version:selected.version, reason:$('accountPaymentReason').value.trim()});
+ };
+ $('accountPaymentClose').onclick = () => { if (!busy) { sequence++; dialog.close(); } };
+ dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); else sequence++; });
+ const previousReset = AdminFinance.reset;
+ AdminFinance.reset = function () {
+  epoch++; sequence++; selected = null; pending = null; dialog.close(); setBusy(false);
+  $('accountPaymentForm').reset(); notice(''); previousReset();
+ };
+})();
+</script>
