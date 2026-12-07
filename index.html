@@ -3291,6 +3291,7 @@ function buildWizardReview(){
 
       lastOrder.customerEditUrl=response.customerEditReady&&lastOrder.customerEditToken?'https://script.google.com/macros/s/AKfycbwDt7zZSakpbNgJG6HWfcOmwCr85oLmPKX9op0vTjqAtsM0twWqpVhSjJt2TG1i42ZiKA/exec?action=editOrder#token='+lastOrder.customerEditToken:'';
       clearBookingDraft();
+      window.dispatchEvent(new Event('altahdir-booking-completed'));
       fillSuccessScreen();
       formOpenedAt = 0;
       formStartedTick = performance.now();
@@ -4002,6 +4003,7 @@ function buildWizardReview(){
     );
   </script>
 
+<script src="booking-experience.js?v=20261207"></script>
 </body>
 </html>
 
