@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const props={},c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>props[k]=v})}});
 vm.runInContext(fs.readFileSync('ProductCatalog.gs','utf8')+'\n'+fs.readFileSync('الرمز.js','utf8'),c);
 const ids=['monthly_tests_grade1','monthly_tests_grade2','monthly_tests_grade3','english_preparation','kindergarten_preparation'];
-assert.equal(Object.keys(c.PRODUCTS).length,15);
+assert.equal(Object.keys(c.PRODUCTS).length,18);
 assert.deepEqual(Array.from(Object.keys(c.PRODUCTS).slice(0,6)),['grade1_bag','grade2_bag','grade3_bag',...ids.slice(0,3)]);
 const raw=ids.map(productId=>({productId,qty:1,folderQty:0,paperQty:1,price:0.01})),clean=c.sanitizeItems_(raw);assert.equal(clean.ok,true);
 assert.deepEqual(Array.from(clean.items,x=>x.price),[3,3,3,6,10]);assert.ok(clean.items.every(x=>x.paperQty===1&&x.folderQty===0));

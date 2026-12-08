@@ -7,7 +7,7 @@ assert.equal(cards.length,Object.keys(front).length);assert.equal(new Set(cards.
 for(const [,id,price,split,paper] of cards){assert(front[id]);assert.equal(front[id].name,back[id].name);assert.equal(+price,front[id].price);assert.equal(+price,back[id].price);assert.equal(split,String(back[id].splitAllowed));assert.equal(paper,String(back[id].paperOnly));assert.equal(Boolean(front[id].soldOut),Boolean(back[id].soldOut));}
 assert.equal(front.number_cards.name,'بطاقات الأعداد');assert.equal(front.number_cards.price,10);
 const input={value:'2'},card={dataset:{productId:'number_cards',price:'10',splitAllowed:'false',paperOnly:'false'},querySelector:s=>s==='.qty-total'?input:null};
-const ctx={document:{querySelectorAll:()=>[card]},getValue:id=>id==='governorate'?'عمان':'',selectedAjyalCount:()=>0};
+const ctx={PRODUCTS:[],document:{querySelectorAll:()=>[card]},getValue:id=>id==='governorate'?'عمان':'',selectedAjyalCount:()=>0};
 for(const [name,end] of [['getCurrentTotals','function calculateTotals'],['collectItems','var ajyalDrafts']]){let start=html.indexOf('function '+name+'(');vm.runInNewContext(html.slice(start,html.indexOf(end,start+1)),ctx);}
 assert.equal(ctx.collectItems()[0].productId,'number_cards');assert.equal(ctx.collectItems()[0].qty,2);assert.equal(ctx.getCurrentTotals().productsTotal,20);assert.equal(ctx.getCurrentTotals().grandTotal,22);
 console.log('PASS: every booking product matches the server catalog; two number-card sets total 20 + 2 delivery; no order submitted.');
