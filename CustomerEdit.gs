@@ -64,7 +64,7 @@ function customerEditRevision_(row,teachers) {
   return portalDigest_(JSON.stringify([row,teachers.map(function(t){return t.values;}),portalStickerMeta_()[String(row[16])]||{}]));
 }
 function customerEditParse_(row,teachers) {
-  var raw=[],serviceCount=0,serviceTotal=0,serviceSeen=false;
+  var raw=[],linePrices=[],serviceCount=0,serviceTotal=0,serviceSeen=false;
   try {
     String(row[14]||'').split(/\r?\n/).filter(function(s){return s.trim();}).forEach(function(line){
       line=opsDigits_(line);
@@ -74,9 +74,10 @@ function customerEditParse_(row,teachers) {
       if(!id)throw new Error();
       var item={productId:id,qty:null,folderQty:0,paperQty:0},price=null,seen={};
       parts.forEach(function(p){var m=p.match(/^(العدد|مجلد|ورقي|ورقي فقط|المجموع):\s*(\d+)(?:\s*د(?:\.أ)?)?$/);if(!m||seen[m[1]])throw new Error();seen[m[1]]=true;if(m[1]==='العدد')item.qty=Number(m[2]);else if(m[1]==='مجلد')item.folderQty=Number(m[2]);else if(m[1]==='المجموع')price=Number(m[2]);else item.paperQty=Number(m[2]);});
-      if(price!==PRODUCTS[id].price*item.qty)throw new Error();raw.push(item);
+      linePrices.push(price);raw.push(item);
     });
     var cleaned=sanitizeItems_(raw),active=teachers.filter(function(t){return t.values[5]!=='ملغي';});
+    cleaned.items.forEach(function(item,i){if(linePrices[i]!==item.price*item.qty)throw new Error();});
     var unitPrice=active.length?serviceTotal/active.length:2;
     if(!cleaned.ok||!cleaned.items.length||serviceCount!==active.length||[2,3].indexOf(unitPrice)===-1||serviceTotal!==active.length*unitPrice)throw new Error();
     normalizeAjyal_({enabled:active.length>0,teachers:active.map(function(t){return {teacherName:t.values[2],phone:t.values[4],grade:t.values[9]};})},cleaned.items);
@@ -95,7 +96,7 @@ function customerEditView_(access) {
   result.order={name:row[2],phone:row[3],altPhone:row[4],governorate:row[5],district:row[6],address:row[7]};
   result.productsEditable=!state.locked&&parsed.editable;result.items=parsed.items;result.totals=parsed.totals;result.ajyalUnitPrice=parsed.totals.ajyalUnitPrice||2;result.itemsText=row[14];
   result.teachers=teachers.filter(function(t){return t.values[5]!=='ملغي';}).map(function(t){var a=t.values;return {id:a[0],teacherName:a[2],phone:a[4],grade:a[9],editable:a[5]==='جديد'};});
-  result.catalog=Object.keys(PRODUCTS).map(function(k){var p=PRODUCTS[k];return {id:k,name:p.name,price:p.price,splitAllowed:!!p.splitAllowed,paperOnly:!!p.paperOnly,soldOut:!!p.soldOut};});
+  result.catalog=Object.keys(PRODUCTS).map(function(k){var p=PRODUCTS[k];return {id:k,name:p.name,price:p.price,bundlePrice:p.bundlePrice,bundleWith:p.bundleWith,splitAllowed:!!p.splitAllowed,paperOnly:!!p.paperOnly,soldOut:!!p.soldOut};});
   result.districts=DISTRICTS;result.grades=AJYAL_GRADES;
   if(state.locked)return result;
   result.message=parsed.editable?'يمكنك التعديل حتى أول تنزيل نهائي للستكرات.':'يمكنك تعديل بيانات الاتصال والعنوان. تفاصيل هذا الطلب تتطلب مراجعة الإدارة لتعديل المنتجات أو أجيال.';

@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const html=fs.readFileSync('index.html','utf8');
 const inputs={'.qty-total':{value:'10'},'.qty-folder':{value:'6'},'.qty-paper':{value:'4'}};
 const card={dataset:{productId:'grade1_bag',splitAllowed:'true',price:'10'},querySelector:s=>inputs[s]};
-const c=vm.createContext({document:{querySelectorAll:()=>[card]},getValue:()=>'',selectedAjyalCount:()=>0,calculateTotals:()=>{}});
+const c=vm.createContext({PRODUCTS:[],document:{querySelectorAll:()=>[card]},getValue:()=>'',selectedAjyalCount:()=>0,calculateTotals:()=>{}});
 for(const [name,end] of [['sanitizeQuantityInput','function updateProductCard'],['updateProductCard','function changeGovernorate'],['getCurrentTotals','function calculateTotals'],['collectItems','var ajyalDrafts']]){
  const start=html.indexOf('function '+name+'(');assert(start>=0);vm.runInContext(html.slice(start,html.indexOf(end,start+1)),c);
 }

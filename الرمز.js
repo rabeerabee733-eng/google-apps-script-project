@@ -1213,6 +1213,8 @@ function sanitizeItems_(
     });
   }
 
+  cleanItems.forEach(function(item){item.price=productUnitPrice(PRODUCTS[item.productId],cleanItems);});
+
   return {
     ok: true,
     items: cleanItems,
