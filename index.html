@@ -2048,7 +2048,7 @@ function decorateAjyalCards(){
   });
 }
 function refreshWizardSummary(){
-  var list=document.getElementById('wizard-selected-products');if(!list)return;list.replaceChildren();collectItems().forEach(function(item){var p=findProductById(item.productId),row=wizardElement('div','summary-row');row.append(wizardElement('span','',p.name+' × '+item.qty),wizardElement('strong','',p.price*item.qty+' د.أ'));list.append(row);});if(!list.childElementCount)list.append(wizardElement('p','empty-cart-note','اختر المنتجات لإضافتها إلى طلبك.'));
+  var list=document.getElementById('wizard-selected-products');if(!list)return;list.replaceChildren();collectItems().forEach(function(item){var p=findProductById(item.productId),row=wizardElement('div','summary-row');row.append(wizardElement('span','',p.name+' × '+item.qty),wizardElement('strong','',productUnitPrice(p,collectItems())*item.qty+' د.أ'));list.append(row);});if(!list.childElementCount)list.append(wizardElement('p','empty-cart-note','اختر المنتجات لإضافتها إلى طلبك.'));
   document.querySelectorAll('.product-card').forEach(function(card){var q=card.querySelector('.qty-total');card.classList.toggle('is-selected',q&&Number(q.value)>0);});
   document.getElementById('wizard-footer-total').textContent=document.getElementById('grand-total').textContent;
   if(!getValue('governorate'))document.getElementById('delivery-fee').textContent='تُحدد بعد اختيار المحافظة';
@@ -2387,7 +2387,7 @@ function buildWizardReview(){
 function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bundlePrice>0&&Array.isArray(p.bundleWith)&&(items||[]).some(function(i){return Number.isInteger(i.qty)&&i.qty>0&&p.bundleWith.indexOf(i.productId)!==-1;})?p.bundlePrice:p.price;}
     function getCurrentTotals() {
       var pricingItems=collectItems();
-      PRODUCTS.forEach(function(p){if(!p.bundleWith)return;var card=document.querySelector('[data-product-id="'+p.id+'"]');if(card){card.dataset.price=productUnitPrice(p,pricingItems);card.querySelector(".product-price").textContent=productUnitPrice(p,pricingItems)+" دنانير للمجموعة"+(p.soldOut?" — غير متاح حاليًا":"");}});
+      PRODUCTS.forEach(function(p){if(!p.bundleWith)return;var card=document.querySelector('[data-product-id="'+p.id+'"]');if(card){card.dataset.price=productUnitPrice(p,pricingItems);card.querySelector(".product-price").textContent=(productUnitPrice(p,pricingItems)===1?"دينار واحد":productUnitPrice(p,pricingItems)+" دنانير")+" للمجموعة"+(p.soldOut?" — غير متاح حاليًا":"");}});
       var itemsCount = 0;
       var folderCount = 0;
       var paperCount = 0;
