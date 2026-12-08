@@ -132,6 +132,21 @@ $('edit-form').onsubmit=function(e){e.preventDefault();if(busy)return;setBusy(tr
 #portal-graduation .graduation-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}#portal-graduation .graduation-actions a{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}#portalGraduationFrame iframe{display:block;box-sizing:border-box;width:100%;height:76vh;min-height:480px;border:1px solid #555;border-radius:12px;background:#fff}#portal-graduation .graduation-note{line-height:1.9;color:inherit}@media(max-width:700px){#portalGraduationFrame iframe{height:72vh;min-height:360px}#portal-graduation .graduation-actions>*{flex:1 1 100%;justify-content:center}}
 </style>
 
+<style>#storyPlannerView[hidden]{display:none!important}</style>
+<!-- Monthly story planner: separate manager session, no credentials in links. -->
+<script>
+setTimeout(()=>{
+  if(document.getElementById('storyPlannerTab')||!window.AdminPortal)return;
+  const nav=document.querySelector('.tabs'),main=document.querySelector('main.wrap');if(!nav||!main)return;
+  const button=document.createElement('button');button.id='storyPlannerTab';button.type='button';button.className='btn tabBtn';button.hidden=true;button.textContent='الحالات والجدولة';
+  const panel=document.createElement('section');panel.id='storyPlannerView';panel.className='view noPrint';panel.hidden=true;
+  panel.innerHTML='<div class="card"><div class="sectionTitle"><h2>حالات الشهر وجدولة النشر</h2></div><p>أرفق صور الحالات، وأضف رابط الحجز، واختر الترتيب والوقت والتكرار اليومي لمدة تصل إلى 31 يومًا.</p><div style="display:flex;gap:12px;flex-wrap:wrap;margin:20px 0"><a class="btn gold" href="https://altahdir-ai-agent.onrender.com/dashboard/publishing" target="_blank" rel="noopener noreferrer">فتح صفحة الحالات والجدولة ↗</a></div><p class="tiny">الدخول بحساب مدير كرم. الصور تُحفظ كمسودات حتى اعتماد الجدول. النشر الآلي لفيسبوك وإنستغرام يتطلب صلاحيات النشر؛ حالات واتساب والرابط القابل للضغط داخل الستوري تُستكمل يدويًا. يمكن كتابة الرابط كنص على الصورة للنشر الآلي.</p></div>';
+  main.append(panel);(nav.querySelector('[data-org-group="services"] .org-group-buttons')||nav).append(button);
+  function sync(){const show=window.AdminPortal.isNative();if(button.hidden===show)button.hidden=!show;if(!show){panel.hidden=true;panel.classList.remove('active');button.classList.remove('active');}}
+  button.onclick=()=>{if(!window.AdminPortal.isNative())return;window.AdminWorkflow?.navigation();window.closeEditor?.();window.AdminBarcode?.leave();document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById('portalPanel').hidden=true;document.querySelectorAll('.tabBtn').forEach(b=>b.classList.remove('active'));panel.hidden=false;panel.classList.add('active');button.classList.add('active');};
+  new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden']});sync();
+},0);
+</script>
 <!-- WhatsApp manager shortcut: no shared credentials or customer data. -->
 <style>#waManagerView[hidden]{display:none!important}#waManagerView .wa-actions{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}#waManagerView a{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}#waManagerView p{line-height:1.9}</style>
 <script>
@@ -149,3 +164,4 @@ setTimeout(()=>{
   new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden']});sync();
 },0);
 </script>
+
