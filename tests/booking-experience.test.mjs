@@ -17,42 +17,46 @@ async function fixture({token='',fetcher,stored=null,duringRead=null,refresh=asy
  vm.createContext(context);vm.runInContext(source,context);await callback();return {context,fields,nodes,events,listeners,calls,storage,button:nodes.find(n=>n.tag==='button')};
 }
 
-test('transfer button saves only booking fields and opens a token message to Karam',async()=>{
- const f=await fixture();await f.button.onclick();assert.match(f.context.location.href,/wa.me\/962798382004/);assert.match(decodeURIComponent(f.context.location.href),/اكمل حجزي/);
- assert.equal(f.calls[0].draft.fields.name,'اسم محلي');assert.equal(f.calls[0].draft.items[0].productId,'grade1_bag');assert.equal('teachers' in f.calls[0].draft,false);
+test('ordinary and returning visits keep the form local, with no transfer or reminder',async()=>{
+ for(const stored of [null,{token:'a'.repeat(48),revision:2,at:Date.now()}]){
+  const f=await fixture({stored});
+  assert.equal(f.button,undefined);
+  assert.equal(f.fields['main-screen'].children.length,0);
+  assert.equal(f.fields.name.value,'اسم محلي');
+  assert.equal(f.context.location.href,'');
+  assert.deepEqual(f.calls,[]);
+  assert.equal(f.listeners.input,undefined);
+ }
+ const index=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(index,/booking-experience[.]js[?]v=20261210-site-only/);
+ assert.match(index,/initializeDraftSaving[(][)]/);
+ assert.doesNotMatch(index+source,/استكمال الحجز مع كرم|[أا]كمل حجزي|نكمل حجزك مع كرم/);
+ assert.doesNotMatch(source,/wa[.]me|location[.]href|altahdir_shared_draft|ذكّرني/);
 });
-test('incoming private draft restores contact fields and phone without a new booking',async()=>{
+test('an old private link can only prefill the site and mark web completion once',async()=>{
  const f=await fixture({token:'a'.repeat(48),fetcher:async()=>({ok:true,json:async()=>({revision:3,draft:{items:[],fields:{name:'اسم محفوظ',phone:'0790000000',address:'عنوان محفوظ',district:'لواء'}}})})});
- assert.equal(f.fields.name.value,'اسم محفوظ');assert.equal(f.fields.phone.value,'0790000000');assert.equal(f.calls.length,1);assert.equal(f.calls[0].action,'read');
+ assert.equal(f.fields.name.value,'اسم محفوظ');
+ assert.equal(f.fields.phone.value,'0790000000');
+ assert.equal(f.button,undefined);
+ assert.deepEqual(f.calls.map(x=>x.action),['read']);
+ for(const fn of f.listeners.input)fn();
+ f.events['altahdir-booking-completed']();
+ f.events['altahdir-booking-completed']();
+ assert.deepEqual(f.calls.map(x=>x.action),['read','submitted']);
+ assert.ok(f.calls.every(x=>Object.keys(x).length===2&&!x.draft));
+ assert.equal(f.context.location.href,'');
 });
-test('revision conflict preserves entered fields and prevents transfer with stale content',async()=>{
- const f=await fixture({fetcher:async b=>b.action==='create'?{ok:true,json:async()=>({token:'a'.repeat(48),revision:1})}:{ok:false,status:409,json:async()=>({error:'STALE'})}});
- await f.button.onclick();assert.equal(f.context.location.href,'');assert.equal(f.fields.name.value,'اسم محلي');assert.ok(f.nodes.some(n=>n.textContent?.includes('تغيّرت المسودة')));
-});
-test('successful form completion stops saving and reports completion separately',async()=>{
- const f=await fixture();await f.button.onclick();f.events['altahdir-booking-completed']();await Promise.resolve();assert.equal(f.calls.at(-1).action,'submitted');
- const count=f.calls.length;await f.button.onclick();assert.equal(f.calls.length,count);
-});
-test('a locally stored older revision cannot overwrite a newer WhatsApp draft',async()=>{
- const f=await fixture({stored:{token:'a'.repeat(48),revision:2,at:Date.now()},fetcher:async()=>({ok:true,json:async()=>({revision:3,draft:{items:[],fields:{name:'اسم أحدث'}}})})});
- await f.button.onclick();assert.equal(f.fields.name.value,'اسم محلي');assert.equal(f.calls.length,1);assert.equal(f.context.location.href,'');assert.ok(f.nodes.some(n=>n.textContent?.includes('تغيّرت المسودة')));
+test('unknown or incomplete tokens do not cause requests',async()=>{
+ const f=await fixture({token:'bad'});
+ assert.deepEqual(f.calls,[]);
 });
 test('local form input while fetching a shared link is not overwritten',async()=>{
  const f=await fixture({token:'a'.repeat(48),duringRead:({fields,listeners})=>{fields.name.value='اسم مكتوب الآن';for(const fn of listeners.input)fn();},fetcher:async()=>({ok:true,json:async()=>({revision:3,draft:{items:[],fields:{name:'اسم قديم'}}})})});
- await f.button.onclick();assert.equal(f.fields.name.value,'اسم مكتوب الآن');assert.equal(f.calls.length,1);assert.equal(f.context.location.href,'');
+ assert.equal(f.button,undefined);assert.equal(f.fields.name.value,'اسم مكتوب الآن');assert.equal(f.calls.length,1);assert.equal(f.context.location.href,'');
 });
 test('unavailable draft products cannot disappear silently while importing fields',async()=>{
  const f=await fixture({token:'a'.repeat(48),fetcher:async()=>({ok:true,json:async()=>({revision:3,draft:{items:[{productId:'missing',qty:2}],fields:{name:'من كرم'}}})})});
  assert.equal(f.fields.name.value,'اسم محلي');assert.ok(f.nodes.some(n=>n.textContent?.includes('تعذر استرجاع')));
-});
-test('the last acknowledged revision is persisted for safe later visits',async()=>{
- const f=await fixture();await f.button.onclick();assert.equal(JSON.parse(f.storage.get('altahdir_shared_draft_v1')).revision,2);
-});
-test('completion during an in-flight draft create does not reopen or save the finished booking',async()=>{
- let release;const pending=new Promise(resolve=>release=resolve);
- const f=await fixture({fetcher:async b=>{if(b.action==='create')await pending;return {ok:true,json:async()=>b.action==='create'?{token:'a'.repeat(48),revision:1}:{ok:true}};}});
- const transfer=f.button.onclick();f.events['altahdir-booking-completed']();release();await transfer;
- assert.deepEqual(f.calls.map(x=>x.action),['create','submitted']);assert.equal(f.context.location.href,'');assert.equal(f.storage.size,0);
 });
 test('completion during a shared-draft read cannot hydrate the finished form',async()=>{
  const f=await fixture({token:'a'.repeat(48),duringRead:({events})=>events['altahdir-booking-completed'](),fetcher:async()=>({ok:true,json:async()=>({revision:3,draft:{items:[],fields:{name:'اسم قديم'}}})})});
