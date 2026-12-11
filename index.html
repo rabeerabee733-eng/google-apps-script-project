@@ -2033,6 +2033,7 @@ function navigateWizard(target){
   if(submitting||checkingOrder||target<1||target>2)return;
   if(target>wizardStep&&!validateProductStep())return;
   setWizardStep(target,true);
+  if(target===2)window.dispatchEvent(new Event('karam-products-reviewed'));
 }
 function setWizardStep(step,scroll){
   wizardStep=step;var layout=document.getElementById('wizard-layout');if(!layout)return;layout.dataset.step=String(step);
@@ -3039,6 +3040,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
        * إرسال POST مرة واحدة فقط بعد نجاح فحص الخادم.
        */
       form.submit();
+      window.dispatchEvent(new Event('karam-submitting'));
 
       statusTimer =
         setTimeout(
@@ -4010,7 +4012,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
     );
   </script>
 
-<script src="booking-experience.js?v=20261210-site-only"></script>
+<script src="booking-experience.js?v=20261210-site-only.20261212"></script>
 </body>
 </html>
 

@@ -1,6 +1,46 @@
+// No personal data, draft values, prices, or order numbers are sent here.
+// A missing event never blocks the form or directs the visitor to WhatsApp.
+function startSiteJourney(){
+ const params=new URLSearchParams(location.hash.slice(1)),visit=params.get('visit');
+ if(!/^[a-f0-9]{32}$/.test(visit||'')||params.has('karamDraft')||
+  new URLSearchParams(location.search).get('karam')!=='0798382004')return;
+ const seen=new Set();
+ function note(event,proof){
+  if(seen.has(event))return;
+  seen.add(event);
+  try{fetch('https://altahdir-ai-agent.onrender.com/booking-progress',{
+   method:'POST',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,
+   headers:{'Content-Type':'text/plain'},body:JSON.stringify({visit,event,proof})
+  }).then(r=>{if(!r.ok)seen.delete(event);}).catch(()=>seen.delete(event));}catch{seen.delete(event);}
+ }
+ note('open');
+ window.addEventListener('karam-products-reviewed',()=>note('select'));
+ window.addEventListener('karam-submitting',()=>note('submit'));
+ window.addEventListener('altahdir-booking-completed',async()=>{
+  try{
+   const id=lastOrder?.requestId;
+   if(!/^req_wa0798382004_\d+_[a-z0-9]+$/.test(id))return;
+   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
+   note('success',Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''));
+  }catch{}
+ },{once:true});
+ const product=params.get('product');
+ if(!/^[a-z0-9_]{3,50}$/.test(product||''))return;
+ const card=Array.from(document.querySelectorAll('.product-card')).find(el=>el.dataset.productId===product);
+ if(!card||Array.from(document.querySelectorAll('.qty-total')).some(e=>Number(e.value)>0))return;
+ const input=card.querySelector('.qty-total');
+ if(!input||input.disabled)return;
+ card.style.outline='3px solid #15803d';
+ const hint=document.createElement('p');
+ hint.setAttribute('role','status');
+ hint.textContent='هذا المنتج اللي سألت عنه. اختَر الكمية وطريقة التجهيز لإكمال الحجز.';
+ card.append(hint);
+ card.scrollIntoView({block:'center'});
+}
 // Previously issued private links may prefill the website once. The normal
 // booking form saves locally and submits through its existing register.
 document.addEventListener('DOMContentLoaded',async function(){
+ try{startSiteJourney();}catch{}
  const token=new URLSearchParams(location.hash.slice(1)).get('karamDraft');
  if(!/^[a-f0-9]{48}$/.test(token||''))return;
  const main=document.getElementById('main-screen');
