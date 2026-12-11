@@ -7,9 +7,9 @@ const script=fs.readFileSync(new URL('../booking-experience.js',import.meta.url)
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const visit='a'.repeat(32),ref='?karam=0798382004',hash='#visit='+visit+'&product=grade2_bag';
 function fixture({query=ref,fragment=hash,qty='0',disabled=false,fail=false}={}){
- const sent=[],calls={},input={value:qty,disabled},card={dataset:{productId:'grade2_bag'},style:{},querySelector:()=>input,append(){},scrollIntoView(){this.scrolled=true;}};
+ const sent=[],calls={},input={value:qty,disabled},card={dataset:{productId:'grade2_bag'},style:{},querySelector:()=>input,append(n){this.hint=n.textContent;},scrollIntoView(){this.scrolled=true;}};
  const ctx={location:{search:query,hash:fragment},URLSearchParams,crypto:webcrypto,TextEncoder,
-  document:{querySelectorAll:q=>q==='.product-card'?[card]:[input],createElement:()=>({setAttribute(){}}),addEventListener:(e,cb)=>calls[e]=cb},
+  document:{querySelectorAll:q=>q==='.product-card'?[card]:[input],createElement:()=>({style:{},setAttribute(){}}),addEventListener:(e,cb)=>calls[e]=cb},
   lastOrder:{requestId:'req_wa0798382004_1765000000000_x4t770ab',name:'اسم للاختبار',address:'عنوان سري',customerEditToken:'private'},
   window:{addEventListener:(e,cb)=>calls[e]=cb},fetch:async(u,o)=>{if(fail)throw Error('offline');sent.push([u,o]);return {ok:true};}};
  vm.createContext(ctx);vm.runInContext(script,ctx);
@@ -28,7 +28,9 @@ test('matching product comes into view with no quantity change or booking data i
 });
 test('preserve existing quantities, respect sold out and ignore invalid or absent origin markers',async()=>{
  for(const options of [{qty:'2'},{disabled:true},{query:''},{fragment:'#visit=wrong'},{fragment:hash+'&karamDraft=invalid'}]){
-  const f=fixture(options);await f.calls.DOMContentLoaded();assert.ok(!f.card.scrolled);assert.equal(f.input.value,options.qty||'0');
+  const f=fixture(options);await f.calls.DOMContentLoaded();
+  if(options.qty){assert.ok(f.card.scrolled);assert.match(f.card.hint,/احتفظنا باختياراتك السابقة/);}else assert.ok(!f.card.scrolled);
+  assert.equal(f.input.value,options.qty||'0');
   if('query' in options||options.fragment)assert.equal(f.sent.length,0);
  }
 });

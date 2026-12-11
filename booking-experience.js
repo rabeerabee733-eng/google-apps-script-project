@@ -27,13 +27,15 @@ function startSiteJourney(){
  const product=params.get('product');
  if(!/^[a-z0-9_]{3,50}$/.test(product||''))return;
  const card=Array.from(document.querySelectorAll('.product-card')).find(el=>el.dataset.productId===product);
- if(!card||Array.from(document.querySelectorAll('.qty-total')).some(e=>Number(e.value)>0))return;
+ if(!card)return;
+ const existing=Array.from(document.querySelectorAll('.qty-total')).some(e=>Number(e.value)>0);
  const input=card.querySelector('.qty-total');
  if(!input||input.disabled)return;
  card.style.outline='3px solid #15803d';
  const hint=document.createElement('p');
  hint.setAttribute('role','status');
- hint.textContent='هذا المنتج اللي سألت عنه. اختَر الكمية وطريقة التجهيز لإكمال الحجز.';
+ hint.textContent=existing?'هذا المنتج اللي سألت عنه. احتفظنا باختياراتك السابقة، راجع الكميات قبل التأكيد.':'هذا المنتج اللي سألت عنه. اختَر الكمية وطريقة التجهيز لإكمال الحجز.';
+ hint.style.cssText='grid-column:1/-1;padding:10px;color:#14532d;background:#ecfdf5;border-radius:8px;font-weight:700';
  card.append(hint);
  card.scrollIntoView({block:'center'});
 }
