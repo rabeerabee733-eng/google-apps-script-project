@@ -3904,13 +3904,14 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
 
     var bookingDraftKey='altahdir_booking_draft_v1',draftTimer=null;
     function saveBookingDraft(){
+      if(typeof bookingDraftSavingAllowed!=='undefined'&&bookingDraftSavingAllowed===false)return;
       if(document.getElementById('success-screen').classList.contains('active'))return;
       try{if(localStorage.getItem('altahdir_draft_saving')==='off')return;}catch(e){return;}
       try{var fields={};['name','phone','altPhone','governorate','district','address','notes'].forEach(function(id){fields[id]=getValue(id);});
         localStorage.setItem(bookingDraftKey,JSON.stringify({savedAt:Date.now(),fields:fields,items:collectItems(),ajyalEnabled:document.getElementById('ajyal-enabled').checked,ajyalCount:selectedAjyalCount(),teachers:collectAjyalTeachers()}));
       }catch(e){}
     }
-    function clearBookingDraft(){clearTimeout(draftTimer);try{localStorage.removeItem(bookingDraftKey);}catch(e){}}
+    function clearBookingDraft(){clearTimeout(draftTimer);try{localStorage.removeItem(bookingDraftKey);return localStorage.getItem(bookingDraftKey)===null;}catch(e){return false;}}
     function restoreBookingDraft(){try{if(localStorage.getItem('altahdir_draft_saving')==='off'){clearBookingDraft();return;}var draft=JSON.parse(localStorage.getItem(bookingDraftKey)||'null');if(!draft)return;if(Date.now()-draft.savedAt>7*86400000){clearBookingDraft();return;}
       (draft.items||[]).forEach(function(item){var card=document.querySelector('[data-product-id="'+item.productId+'"]');if(!card)return;card.querySelector('.qty-total').value=item.qty;var f=card.querySelector('.qty-folder'),p=card.querySelector('.qty-paper');if(f)f.value=item.folderQty||0;if(p)p.value=item.paperQty||0;updateProductCard(card,false);});
       var fields=draft.fields||{};['name','phone','altPhone','governorate','address','notes'].forEach(function(id){if(fields[id]!==undefined)document.getElementById(id).value=fields[id];});changeGovernorate();document.getElementById('district').value=fields.district||'';
@@ -4024,7 +4025,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
   </script>
 
 <script src="booking-experience.js?v=20261210-site-only.20261212c"></script>
-<script src="booking-usability.js?v=20261212c"></script>
+<script src="booking-usability.js?v=20261212d"></script>
 </body>
 </html>
 

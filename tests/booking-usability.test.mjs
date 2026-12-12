@@ -15,3 +15,14 @@ test('one preparation choice sets the complete quantity and invalid quantities c
  ctx.chooseAllPreparation(card,'paper');assert.equal(fields['.qty-folder'].value,'0');assert.equal(fields['.qty-paper'].value,'3');
  fields['.qty-total'].value='0';ctx.chooseAllPreparation(card,'folder');assert.equal(saves,2);
 });
+
+test('quota failures cannot recreate a cleared draft and preference is retried after deletion',()=>{
+ for(const permanentlyBlocked of [false,true]){
+  const storage=new Map([['altahdir_booking_draft_v1','private draft']]),nodes={'draft-saving-enabled':{checked:true},'draft-privacy-status':{}};let attempts=0;
+  const ctx={localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>{attempts++;if(permanentlyBlocked||storage.has('altahdir_booking_draft_v1'))throw Error('QuotaExceededError');storage.set(k,v);}},document:{addEventListener(){},getElementById:id=>nodes[id]},clearBookingDraft(){storage.delete('altahdir_booking_draft_v1');return true;}};
+  vm.createContext(ctx);vm.runInContext(source,ctx);ctx.setDraftSaving(false);assert.equal(attempts,2);assert.equal(ctx.bookingDraftSavingAllowed,false);
+  const start=html.indexOf('function saveBookingDraft()'),end=html.indexOf('function clearBookingDraft()',start);vm.runInContext(html.slice(start,end),ctx);
+  ctx.saveBookingDraft();assert.equal(storage.has('altahdir_booking_draft_v1'),false);assert.equal(nodes['draft-saving-enabled'].checked,false);
+  if(permanentlyBlocked)assert.match(nodes['draft-privacy-status'].textContent,/تعذّر حفظ التفضيل/);else assert.equal(storage.get('altahdir_draft_saving'),'off');
+ }
+});
