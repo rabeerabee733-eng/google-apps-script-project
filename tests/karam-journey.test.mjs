@@ -6,18 +6,19 @@ import fs from 'node:fs';
 const script=fs.readFileSync(new URL('../booking-experience.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const visit='a'.repeat(32),ref='?karam=0798382004',hash='#visit='+visit+'&product=grade2_bag';
-function fixture({query=ref,fragment=hash,qty='0',disabled=false,fail=false}={}){
+function fixture({query=ref,fragment=hash,qty='0',disabled=false,fail=false,catalogFail=false,duringRefresh=null}={}){
  const sent=[],calls={},input={value:qty,disabled},card={dataset:{productId:'grade2_bag'},style:{},querySelector:()=>input,append(n){this.hint=n.textContent;},scrollIntoView(){this.scrolled=true;}};
  const ctx={location:{search:query,hash:fragment},URLSearchParams,crypto:webcrypto,TextEncoder,
+  refreshCanonicalCatalog:async()=>{duringRefresh?.(input);if(catalogFail)throw Error('offline');},updateProductCard:()=>{},calculateTotals:()=>{},saveBookingDraft:()=>{},
   document:{querySelectorAll:q=>q==='.product-card'?[card]:[input],createElement:()=>({style:{},setAttribute(){}}),addEventListener:(e,cb)=>calls[e]=cb},
   lastOrder:{requestId:'req_wa0798382004_1765000000000_x4t770ab',name:'اسم للاختبار',address:'عنوان سري',customerEditToken:'private'},
   window:{addEventListener:(e,cb)=>calls[e]=cb},fetch:async(u,o)=>{if(fail)throw Error('offline');sent.push([u,o]);return {ok:true};}};
  vm.createContext(ctx);vm.runInContext(script,ctx);
  return {calls,input,card,ctx,sent};
 }
-test('matching product comes into view with no quantity change or booking data in signals',async()=>{
+test('matching product comes into view with a reviewed single quantity and no booking data in signals',async()=>{
  const f=fixture();await f.calls.DOMContentLoaded();
- assert.ok(f.card.scrolled);assert.equal(f.input.value,'0');
+ assert.ok(f.card.scrolled);assert.equal(f.input.value,'1');
  f.calls['karam-products-reviewed']();f.calls['karam-products-reviewed']();f.calls['karam-submitting']();
  await f.calls['altahdir-booking-completed']();
  const events=f.sent.map(([url,o])=>{assert.equal(url,'https://altahdir-ai-agent.onrender.com/booking-progress');assert.equal(o.credentials,'omit');assert.equal(o.referrerPolicy,'no-referrer');return JSON.parse(o.body);});
@@ -36,4 +37,9 @@ test('preserve existing quantities, respect sold out and ignore invalid or absen
 });
 test('blocked analytics cannot interrupt website',async()=>{
  const f=fixture({fail:true});await f.calls.DOMContentLoaded();f.calls['karam-submitting']();await f.calls['altahdir-booking-completed']();assert.ok(f.card.scrolled);
+});
+
+
+test('catalog outage and editing during catalog refresh never overwrite quantities',async()=>{
+ for(const options of [{catalogFail:true},{duringRefresh:i=>i.value='3'}]){const f=fixture(options);await f.calls.DOMContentLoaded();assert.equal(f.input.value,options.catalogFail?'0':'3');}
 });
