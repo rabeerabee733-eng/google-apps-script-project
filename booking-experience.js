@@ -38,8 +38,18 @@ async function startSiteJourney(){
  const existing=Array.from(document.querySelectorAll('.qty-total')).some(e=>Number(e.value)>0);
  const input=card.querySelector('.qty-total');
  if(!input||input.disabled)return;
- const selected=fresh&&!existing&&!edited;
- if(selected){input.value='1';updateProductCard(card,false);calculateTotals();saveBookingDraft();}
+ const selectionKey='altahdir_product_visit_v1',selectionId=visit+':'+product;
+ let selected=false;
+ if(fresh&&!existing&&!edited){
+  try{
+   const previous=JSON.parse(sessionStorage.getItem(selectionKey)||'[]');
+   if(Array.isArray(previous)&&!previous.includes(selectionId)){
+    // Record first; unavailable storage leaves selection manual and repeat-safe.
+    sessionStorage.setItem(selectionKey,JSON.stringify([...new Set([...previous,selectionId])].slice(-50)));
+    input.value='1';updateProductCard(card,false);calculateTotals();saveBookingDraft();selected=true;
+   }
+  }catch{}
+ }
  card.style.outline='3px solid #15803d';
  const hint=document.createElement('p');
  hint.setAttribute('role','status');
