@@ -1,6 +1,6 @@
 // No personal data, draft values, prices, or order numbers are sent here.
 // A missing event never blocks the form or directs the visitor to WhatsApp.
-function startSiteJourney(){
+async function startSiteJourney(){
  const params=new URLSearchParams(location.hash.slice(1)),visit=params.get('visit');
  if(!/^[a-f0-9]{32}$/.test(visit||'')||params.has('karamDraft')||
   new URLSearchParams(location.search).get('karam')!=='0798382004')return;
@@ -28,13 +28,22 @@ function startSiteJourney(){
  if(!/^[a-z0-9_]{3,50}$/.test(product||''))return;
  const card=Array.from(document.querySelectorAll('.product-card')).find(el=>el.dataset.productId===product);
  if(!card)return;
+ let edited=false;
+ const markEdited=()=>{edited=true;};
+ document.addEventListener('input',markEdited,{once:true});
+ document.addEventListener('change',markEdited,{once:true});
+ document.addEventListener('click',e=>{if(e.target.closest?.('.qty-button'))markEdited();});
+ let fresh=false;
+ try{await refreshCanonicalCatalog();fresh=true;}catch{}
  const existing=Array.from(document.querySelectorAll('.qty-total')).some(e=>Number(e.value)>0);
  const input=card.querySelector('.qty-total');
  if(!input||input.disabled)return;
+ const selected=fresh&&!existing&&!edited;
+ if(selected){input.value='1';updateProductCard(card,false);calculateTotals();saveBookingDraft();}
  card.style.outline='3px solid #15803d';
  const hint=document.createElement('p');
  hint.setAttribute('role','status');
- hint.textContent=existing?'هذا المنتج اللي سألت عنه. احتفظنا باختياراتك السابقة، راجع الكميات قبل التأكيد.':'هذا المنتج اللي سألت عنه. اختَر الكمية وطريقة التجهيز لإكمال الحجز.';
+ hint.textContent=selected?'اخترنا نسخة واحدة من المنتج اللي سألت عنه. راجع الكمية وحدّد طريقة التجهيز ثم أكمل الحجز.':existing||edited?'هذا المنتج اللي سألت عنه. احتفظنا باختياراتك السابقة، راجع الكميات قبل التأكيد.':'هذا المنتج اللي سألت عنه. اختَر الكمية وطريقة التجهيز لإكمال الحجز.';
  hint.style.cssText='grid-column:1/-1;padding:10px;color:#14532d;background:#ecfdf5;border-radius:8px;font-weight:700';
  card.append(hint);
  card.scrollIntoView({block:'center'});
@@ -42,7 +51,7 @@ function startSiteJourney(){
 // Previously issued private links may prefill the website once. The normal
 // booking form saves locally and submits through its existing register.
 document.addEventListener('DOMContentLoaded',async function(){
- try{startSiteJourney();}catch{}
+ try{await startSiteJourney();}catch{}
  const token=new URLSearchParams(location.hash.slice(1)).get('karamDraft');
  if(!/^[a-f0-9]{48}$/.test(token||''))return;
  const main=document.getElementById('main-screen');
@@ -100,3 +109,4 @@ document.addEventListener('DOMContentLoaded',async function(){
   if(!finished)note.textContent='تعذر استرجاع المسودة. راجع بياناتك وأكمل الحجز على الموقع.';
  }
 });
+
