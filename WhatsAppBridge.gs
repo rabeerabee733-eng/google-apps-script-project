@@ -32,10 +32,12 @@ function waBridge_(e){
     var key=p.getProperty('WA_BRIDGE_SECRET')||'';
     if(key.length<32)return waJSON_(waFail_('BRIDGE_UNCONFIGURED'));
     var q=e.parameter||{},stamp=String(q.timestamp||''),body=String(q.body||'');
-    if(body.length>30000||!/^\d{13}$/.test(stamp)||Math.abs(Date.now()-Number(stamp))>300000||!waEqual_(waMAC_(stamp+'\n'+body,key),q.signature))return waJSON_(waFail_('UNAUTHORIZED'));
+    if(body.length>750000||!/^\d{13}$/.test(stamp)||Math.abs(Date.now()-Number(stamp))>300000||!waEqual_(waMAC_(stamp+'\n'+body,key),q.signature))return waJSON_(waFail_('UNAUTHORIZED'));
     var request=JSON.parse(body),expected=p.getProperty('WA_BRIDGE_EXPECTED_SHEET_ID');
     if(!expected||SHEET_ID!==expected||request.expectedSheetId!==expected)return waJSON_(waFail_('SHEET_MISMATCH'));
+    if(request.op!=='offsite_recovery'&&body.length>30000)return waJSON_(waFail_('UNAUTHORIZED'));
     var d=request.data||{};
+    if(request.op==='offsite_recovery')return waJSON_(offsiteRecovery_(d));
     if(request.op==='customer_cancel'){
       if(p.getProperty('WA_BRIDGE_WRITE_ENABLED')!=='true')return waJSON_(waFail_('WRITES_DISABLED'));
       if(SHEET_ID==='1He3MxPqQGcoOgUGEPoI1iVX6L5-U7j2TjQll2dWhr_w'&&p.getProperty('WA_BRIDGE_ALLOW_PRODUCTION')!=='true')return waJSON_(waFail_('PRODUCTION_LOCKED'));
