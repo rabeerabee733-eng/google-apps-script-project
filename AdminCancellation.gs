@@ -99,19 +99,29 @@ function adminCancelNoticeComplete_(data) {
 function adminCancelRecoverPending_() {
   var notices=adminCancelNoticeRows_(adminCancelNoticeSheet_(false));
   if(!notices.some(function(notice){return notice[5]==='preparing';}))return;
-  var journal=adminCancelJournalRows_(),orders=bookingNoticeOrderRows_(),recovered=0;
-  notices.some(function(notice){
-    if(notice[5]!=='preparing' || orders.some(function(row){return String(row[16])===notice[2];}))return false;
-    var snapshot;try{snapshot=JSON.parse(notice[4]);}catch(ignore){return false;}
-    if(!snapshot || snapshot.source!=='admin_cancellation' || !/^wa_cancel_[a-f0-9]{32}$/.test(snapshot.operationId||'') || adminCancelNoticeId_(snapshot.operationId)!==notice[0])return false;
+  var journal=adminCancelJournalRows_(),orders=bookingNoticeOrderRows_(),candidates=[];
+  notices.forEach(function(notice){
+    if(notice[5]!=='preparing' || orders.some(function(row){return String(row[16])===notice[2];}))return;
+    var snapshot;try{snapshot=JSON.parse(notice[4]);}catch(ignore){return;}
+    if(!snapshot || snapshot.source!=='admin_cancellation' || !/^wa_cancel_[a-f0-9]{32}$/.test(snapshot.operationId||'') || adminCancelNoticeId_(snapshot.operationId)!==notice[0])return;
     var records=journal.filter(function(row){return row[0]===snapshot.operationId;});
-    if(records.length!==1 || records[0][4]!=='pending' || records[0][1]!==notice[1] || records[0][2]!==notice[2] || records[0][3]!==notice[3])return false;
-    // waCancelOrder_ takes and revalidates under its own lock. One repair per poll
-    // keeps this recovery bounded and does not nest the shared script lock.
-    try{waCancelOrder_({sender:notice[1],targetRequestId:notice[2],orderNumber:notice[3],requestId:snapshot.operationId,confirmed:true},{notify:true,email:snapshot.actor,recoveryOnly:true});}catch(ignore){}
-    recovered++;
-    return recovered>=1;
+    if(records.length!==1 || records[0][4]!=='pending' || records[0][1]!==notice[1] || records[0][2]!==notice[2] || records[0][3]!==notice[3])return;
+    candidates.push({notice:notice,snapshot:snapshot});
   });
+  if(!candidates.length)return;
+  candidates.sort(function(a,b){return a.notice[0]<b.notice[0]?-1:a.notice[0]>b.notice[0]?1:0;});
+  // Persist the cursor before the attempt so one broken archive cannot starve
+  // later cancellations. Release this selection lock before taking the core lock.
+  var selectionLock=LockService.getScriptLock(),chosen,props=PropertiesService.getScriptProperties();
+  selectionLock.waitLock(20000);
+  try{
+    var last=props.getProperty('ADMIN_CANCEL_RECOVERY_LAST_ID')||'';
+    chosen=candidates.filter(function(candidate){return candidate.notice[0]>last;})[0]||candidates[0];
+    props.setProperty('ADMIN_CANCEL_RECOVERY_LAST_ID',chosen.notice[0]);
+  }finally{selectionLock.releaseLock();}
+  var notice=chosen.notice,snapshot=chosen.snapshot;
+  // The core revalidates under its own lock and refuses any reappeared row.
+  try{waCancelOrder_({sender:notice[1],targetRequestId:notice[2],orderNumber:notice[3],requestId:snapshot.operationId,confirmed:true},{notify:true,email:snapshot.actor,recoveryOnly:true});}catch(ignore){}
 }
 function cancellationNotifications_(op,data) {
   data=data||{};
