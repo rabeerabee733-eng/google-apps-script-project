@@ -112,3 +112,20 @@ test('ordinary administrative deletion keeps its existing restore path',()=>{
  assert.equal(f.c.adminRestoreDeleted('order-A').ok,true);
  assert.equal(f.sheets.orders.rows.some(r=>r[16]==='order-A'),true);assert.equal(f.sheets.trash.rows.length,1);assert.equal(f.sheets['إشعارات إلغاء الطلبات'],undefined);
 });
+
+test('poll completes interrupted cleanup after deletion without a browser retry',()=>{
+ const f=fixture(),teachers=f.c.customerEditTeachers_;let fail=true;
+ f.c.customerEditTeachers_=id=>{if(fail&&!f.sheets.orders.rows.some(row=>row[16]===id))throw Error('cleanup interrupted');return teachers(id);};
+ assert.throws(()=>f.cancel());assert.equal(f.sheets.orders.rows.length,2);assert.equal(f.sheets['إلغاءات واتساب'].rows[1][4],'pending');assert.equal(f.sheets['إشعارات إلغاء الطلبات'].rows[1][5],'preparing');
+ fail=false;const events=f.call('cancellation_notifications').events;assert.equal(events.length,1);assert.equal(events[0].targetRequestId,'order-A');
+ assert.equal(f.sheets['إلغاءات واتساب'].rows[1][4],'cancelled');assert.equal(f.sheets.ajyal.rows[1][5],'ملغي');assert.equal(f.sheets.links.rows.length,1);assert.equal(f.sheets.trash.rows.length,2);assert.equal(f.locked(),false);
+});
+test('poll never retries deletion of an active order, even if it reappears before the recovery lock',()=>{
+ const f=fixture();f.setDeleteFailure(true);assert.throws(()=>f.cancel());f.setDeleteFailure(false);
+ assert.equal(f.call('cancellation_notifications').events.length,0);assert.equal(f.sheets.orders.rows.length,3);
+ // Simulate an interruption after physical deletion, followed by a direct sheet
+ // restoration between the poll snapshot and the recovery lock.
+ f.sheets.orders.rows.splice(1,1);let restored=false;
+ f.afterLock(()=>{if(!restored){restored=true;f.sheets.orders.rows.push(f.row('order-A',8));}});
+ assert.equal(f.call('cancellation_notifications').events.length,0);assert.equal(f.sheets.orders.rows.some(row=>row[16]==='order-A'),true);assert.equal(f.sheets['إلغاءات واتساب'].rows[1][4],'pending');
+});

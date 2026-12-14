@@ -230,6 +230,7 @@ function waCancelOrder_(d,adminOptions){
     var rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,17).getDisplayValues():[],found=rows.map(function(r,i){return {values:r,row:i+2};}).filter(function(r){return r.values[16]===d.targetRequestId;});
     if(found.length>1)return waFail_('MULTIPLE_ORDERS');
     var a=found[0],phone=canonicalPhone_('0'+d.sender.slice(3));
+    if(a&&notifyAdmin&&adminOptions.recoveryOnly===true)return waFail_('RECOVERY_ACTIVE_ORDER');
     if(a){
       if(canonicalPhone_(a.values[3])!==phone||String(a.values[0])!==String(d.orderNumber))return waFail_('NOT_FOUND');
       var state=customerEditState_(a.values);
