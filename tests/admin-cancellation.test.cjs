@@ -27,7 +27,7 @@ function fixture(){
   c.PropertiesService={getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v})};
   c.Utilities={DigestAlgorithm:{SHA_256:'sha256'},computeDigest:(alg,text)=>[...crypto.createHash(alg).update(text).digest()]};
   c.SpreadsheetApp={openById:()=>({getSheetByName:name=>sheets[name]||null,insertSheet:name=>sheets[name]=new Sheet()}),flush(){}};
-  c.LockService={getScriptLock:()=>({waitLock(){assert(!locked,'no nested lock');locked=true;lockCount++;if(afterLock)afterLock();},releaseLock(){locked=false;}})};
+  c.LockService={getScriptLock:()=>({waitLock(){assert(!locked,'no nested lock');locked=true;lockCount++;if(afterLock)afterLock();},tryLock(){this.waitLock();return true;},releaseLock(){locked=false;}})};
   c.adminOrdersSheet_=()=>sheets.orders;c.adminEnsureSupportSheets_=()=>{};
   c.adminGetMeta_=()=>({status:'جديد'});c.adminRemoveMeta_=id=>removedMeta.push(id);c.adminLog_=(...args)=>audit.push(args);
   c.customerEditTeachers_=id=>sheets.ajyal.rows.map((values,i)=>({values,row:i+1})).filter(t=>t.values[10]===id);
@@ -98,4 +98,17 @@ test('new admin action requires delete permission and status lookup requires ord
  for(const file of ['PortalAuth.gs','Operations.gs','Barcode.gs','CustomerEdit.gs','Workflow.gs','Finance.gs'])vm.runInContext(fs.readFileSync(file,'utf8'),c,{filename:file});
  c.portalIdentity_=()=>({native:false,permissions:['ordersRead']});assert.throws(()=>c.adminPortalRpc('token','adminCancelOrder',[f.payload()]),/صلاحية/);
  c.portalIdentity_=()=>({native:false,permissions:['ajyalRead']});assert.throws(()=>c.adminPortalRpc('token','adminCancellationStatus',['order-A']),/صلاحية/);
+});
+
+test('journalled cancellation cannot be restored under its cancelled identity',()=>{
+ const f=fixture();f.cancel();f.c.adminFindTrashRowByRequestId_=()=>2;
+ assert.throws(()=>f.c.adminRestoreDeleted('order-A'),/أضف طلبًا جديدًا/);
+ assert.equal(f.sheets.orders.rows.length,2);assert.equal(f.sheets.trash.rows.length,2);assert.equal(f.locked(),false);
+ const rows=f.c.adminListTrash();assert.equal(rows[0].canRestore,false);assert.equal(rows[0].cancellation.status,'pending');
+});
+test('ordinary administrative deletion keeps its existing restore path',()=>{
+ const f=fixture();f.c.adminFindRowByRequestId_=()=>2;f.c.adminFindTrashRowByRequestId_=()=>2;f.c.adminTryFindRowByRequestId_=()=>0;f.c.adminUpsertMeta_=()=>({});
+ f.c.adminDeleteOrder(2,'order-A');assert.equal(f.c.adminListTrash()[0].canRestore,true);
+ assert.equal(f.c.adminRestoreDeleted('order-A').ok,true);
+ assert.equal(f.sheets.orders.rows.some(r=>r[16]==='order-A'),true);assert.equal(f.sheets.trash.rows.length,1);assert.equal(f.sheets['إشعارات إلغاء الطلبات'],undefined);
 });

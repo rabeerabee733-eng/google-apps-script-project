@@ -1997,6 +1997,8 @@ function adminListTrash() {
 
   var rows = trash.getRange(2, 1, last - 1, 20).getDisplayValues();
   var cancellationNotices = typeof adminCancelNoticeMap_==='function' ? adminCancelNoticeMap_() : {};
+  var cancelledRequests = {};
+  if(typeof adminCancelJournalRows_==='function')adminCancelJournalRows_().forEach(function(record){cancelledRequests[record[2]]=true;});
   var result = [];
   for (var i = rows.length - 1; i >= 0 && result.length < 500; i--) {
     var r = rows[i];
@@ -2012,7 +2014,8 @@ function adminListTrash() {
       requestId: r[16] || '',
       deletedAt: r[17] || '',
       deletedBy: r[18] || '',
-      cancellation: cancellationNotices[r[16]] || null
+      cancellation: cancellationNotices[r[16]] || null,
+      canRestore: !cancelledRequests[r[16]]
     });
   }
   return result;
@@ -2032,6 +2035,9 @@ function adminRestoreDeleted(requestId) {
     var original = values.slice(0, 17);
     var orderNumber = original[0];
     var cleanRequestId = String(original[16] || '');
+    if(typeof waWasCancelled_==='function' && waWasCancelled_(cleanRequestId)) {
+      throw new Error('هذا الطلب له سجل إلغاء ولا يمكن استعادته كطلب نشط. لإنشائه مجددًا أضف طلبًا جديدًا برقم جديد.');
+    }
     var sheet = adminOrdersSheet_();
 
     if (adminTryFindRowByRequestId_(sheet, cleanRequestId, null)) {
