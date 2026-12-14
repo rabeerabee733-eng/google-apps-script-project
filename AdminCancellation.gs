@@ -97,7 +97,9 @@ function adminCancelNoticeComplete_(data) {
 // Recover only an already-deleted admin cancellation. Never finish deletion of a
 // currently active order from the polling worker; its revision may have changed.
 function adminCancelRecoverPending_() {
-  var notices=adminCancelNoticeRows_(adminCancelNoticeSheet_(false)),journal=adminCancelJournalRows_(),orders=bookingNoticeOrderRows_(),recovered=0;
+  var notices=adminCancelNoticeRows_(adminCancelNoticeSheet_(false));
+  if(!notices.some(function(notice){return notice[5]==='preparing';}))return;
+  var journal=adminCancelJournalRows_(),orders=bookingNoticeOrderRows_(),recovered=0;
   notices.some(function(notice){
     if(notice[5]!=='preparing' || orders.some(function(row){return String(row[16])===notice[2];}))return false;
     var snapshot;try{snapshot=JSON.parse(notice[4]);}catch(ignore){return false;}
@@ -118,6 +120,7 @@ function cancellationNotifications_(op,data) {
   try {
     var sheet=adminCancelNoticeSheet_(false),rows=adminCancelNoticeRows_(sheet),now=new Date().toISOString();
     if(op==='cancellation_notifications') {
+      if(!rows.some(function(row){return row[5]==='preparing'||row[5]==='pending';}))return {ok:true,events:[]};
       var journal=adminCancelJournalRows_(),orders=bookingNoticeOrderRows_();
       rows.forEach(function(row,i){
         if(['preparing','pending'].indexOf(row[5])===-1)return;
