@@ -129,3 +129,16 @@ test('poll never retries deletion of an active order, even if it reappears befor
  f.afterLock(()=>{if(!restored){restored=true;f.sheets.orders.rows.push(f.row('order-A',8));}});
  assert.equal(f.call('cancellation_notifications').events.length,0);assert.equal(f.sheets.orders.rows.some(row=>row[16]==='order-A'),true);assert.equal(f.sheets['إلغاءات واتساب'].rows[1][4],'pending');
 });
+
+test('one unrecoverable archive does not starve later interrupted cancellations',()=>{
+ const f=fixture(),teachers=f.c.customerEditTeachers_;let fail=true;
+ f.c.customerEditTeachers_=id=>{if(fail&&!f.sheets.orders.rows.some(row=>row[16]===id))throw Error('cleanup interrupted');return teachers(id);};
+ assert.throws(()=>f.cancel());
+ assert.throws(()=>f.c.adminCancelOrder({requestId:'order-B',orderNumber:'9',revision:'revision:0780000000:حقيبة الصف الأول'}));
+ fail=false;
+ f.sheets.trash.rows.splice(f.sheets.trash.rows.findIndex(row=>row[16]==='order-A'),1);
+ for(let i=0;i<3;i++)f.call('cancellation_notifications');
+ assert.equal(f.c.adminCancellationStatus('order-B').notification.status,'pending');
+ assert.equal(f.c.adminCancellationStatus('order-A').notification.status,'preparing');
+ assert.equal(f.sheets.orders.rows.length,1);assert.equal(f.locked(),false);
+});
