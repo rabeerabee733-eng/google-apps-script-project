@@ -1,7 +1,7 @@
 var SHEET_ID = '1He3MxPqQGcoOgUGEPoI1iVX6L5-U7j2TjQll2dWhr_w';
 var SHEET_NAME = 'الطلبات';
 var WA_NUMBER = '0798382004';
-var APP_VERSION = '2026-10-14-CUSTOMER-EDIT-V5';
+var APP_VERSION = '2026-12-14-ADMIN-CANCEL-V1';
 var ADMIN_VERSION = '2026-10-14-FINANCE-V13';
 var ADMIN_EMAILS = ['rabeerabee733@gmail.com'];
 var ADMIN_LOG_SHEET_NAME = 'سجل الإدارة';
@@ -1944,6 +1944,15 @@ function adminCreateOrder(payload) {
   }
 }
 
+function adminCancelOrder(payload) {
+  var auth=requireAdmin_();
+  return adminCancelOrderImpl_(payload,auth);
+}
+function adminCancellationStatus(requestId) {
+  requireAdmin_();
+  return adminCancellationStatusImpl_(requestId);
+}
+
 /* الحذف الآمن: نسخ الطلب إلى محذوفات الإدارة ثم حذف الصف من ورقة الطلبات. */
 function adminDeleteOrder(rowNumber, requestId) {
   var auth = requireAdmin_();
@@ -1987,6 +1996,9 @@ function adminListTrash() {
   if (last < 2) return [];
 
   var rows = trash.getRange(2, 1, last - 1, 20).getDisplayValues();
+  var cancellationNotices = typeof adminCancelNoticeMap_==='function' ? adminCancelNoticeMap_() : {};
+  var cancelledRequests = {};
+  if(typeof adminCancelJournalRows_==='function')adminCancelJournalRows_().forEach(function(record){cancelledRequests[record[2]]=true;});
   var result = [];
   for (var i = rows.length - 1; i >= 0 && result.length < 500; i--) {
     var r = rows[i];
@@ -2001,7 +2013,9 @@ function adminListTrash() {
       grandTotal: r[13] || 0,
       requestId: r[16] || '',
       deletedAt: r[17] || '',
-      deletedBy: r[18] || ''
+      deletedBy: r[18] || '',
+      cancellation: cancellationNotices[r[16]] || null,
+      canRestore: !cancelledRequests[r[16]]
     });
   }
   return result;
@@ -2021,6 +2035,9 @@ function adminRestoreDeleted(requestId) {
     var original = values.slice(0, 17);
     var orderNumber = original[0];
     var cleanRequestId = String(original[16] || '');
+    if(typeof waWasCancelled_==='function' && waWasCancelled_(cleanRequestId)) {
+      throw new Error('هذا الطلب له سجل إلغاء ولا يمكن استعادته كطلب نشط. لإنشائه مجددًا أضف طلبًا جديدًا برقم جديد.');
+    }
     var sheet = adminOrdersSheet_();
 
     if (adminTryFindRowByRequestId_(sheet, cleanRequestId, null)) {
