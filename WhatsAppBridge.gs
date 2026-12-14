@@ -45,6 +45,7 @@ function waBridge_(e){
     }
     if(['edit_notifications','edit_notifications_ack'].indexOf(request.op)!==-1)return waJSON_(customerEditNotices_(request.op,d));
     if(['booking_notifications','booking_notifications_ack','booking_notification_details','booking_notifications_status'].indexOf(request.op)!==-1)return waJSON_(bookingNotifications_(request.op,d));
+    if(['cancellation_notifications','cancellation_notifications_ack','cancellation_notification_details','cancellation_notifications_status'].indexOf(request.op)!==-1)return waJSON_(cancellationNotifications_(request.op,d));
     if(['lifecycle_poll','lifecycle_ack','lifecycle_details'].indexOf(request.op)!==-1)return waJSON_(lifecycleNotifications_(request.op,d));
     if(request.op==='business_payment_review')return waJSON_(businessPaymentReview_(d));
     if(request.op==='business_payment_sync'||request.op==='business_payment_reconcile'){
@@ -209,7 +210,8 @@ function waEditCommit_(x){
 
 // Cancellation is bound to a verified sender and stable order ID, never just a row number.
 // The durable journal makes delivery retries safe even after the original row is removed.
-function waCancelOrder_(d){
+function waCancelOrder_(d,adminOptions){
+  var notifyAdmin=!!(adminOptions&&adminOptions.notify===true),actor=notifyAdmin?String(adminOptions.email||'الإدارة'):'واتساب — طلب العميل';
   if(!/^9627\d{8}$/.test(String(d.sender||'')))return waFail_('INVALID_SENDER');
   if(d.confirmed!==true||!/^wa_cancel_[a-f0-9]{32}$/.test(String(d.requestId||''))||!d.targetRequestId||!/^\d{1,8}$/.test(String(d.orderNumber||'')))return waFail_('INVALID_CONFIRMATION');
   var lock=LockService.getScriptLock();lock.waitLock(20000);
@@ -219,7 +221,10 @@ function waCancelOrder_(d){
     if(matches.length>1)return waFail_('REQUEST_CONFLICT');
     if(record){
       if(record.values[1]!==d.sender||record.values[2]!==d.targetRequestId||record.values[3]!==String(d.orderNumber))return waFail_('REQUEST_CONFLICT');
-      if(record.values[4]==='cancelled')return JSON.parse(record.values[5]);
+      if(record.values[4]==='cancelled'){
+        if(notifyAdmin)adminCancelNoticeComplete_(d);
+        return JSON.parse(record.values[5]);
+      }
       n=record.row;
     }
     var rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,17).getDisplayValues():[],found=rows.map(function(r,i){return {values:r,row:i+2};}).filter(function(r){return r.values[16]===d.targetRequestId;});
@@ -234,13 +239,16 @@ function waCancelOrder_(d){
       if(d.baseRevision&&d.baseRevision!==customerEditRevision_(a.values,customerEditTeachers_(d.targetRequestId)))return waFail_('STALE_ORDER');
     }else if(!record)return waFail_('NOT_FOUND');
     adminEnsureSupportSheets_();
-    var trash=ss.getSheetByName(ADMIN_TRASH_SHEET_NAME),archived=trash.getLastRow()>1?trash.getRange(2,1,trash.getLastRow()-1,20).getDisplayValues().some(function(r){return r[16]===d.targetRequestId&&canonicalPhone_(r[3])===phone;}):false;
+    var trash=ss.getSheetByName(ADMIN_TRASH_SHEET_NAME),archives=trash.getLastRow()>1?trash.getRange(2,1,trash.getLastRow()-1,20).getDisplayValues().filter(function(r){return r[16]===d.targetRequestId&&canonicalPhone_(r[3])===phone&&String(r[0])===String(d.orderNumber);}):[];
+    if(archives.length>1)return waFail_('REQUEST_CONFLICT');
+    var archived=archives.length===1;
     if(!a&&!archived)return waFail_('CANCEL_UNCERTAIN');
     if(!log){log=ss.insertSheet('إلغاءات واتساب');log.getRange(1,1,1,7).setValues([['معرف العملية','واتساب العميل','معرف الطلب','رقم الطلب','الحالة','النتيجة','التاريخ']]);log.setFrozenRows(1);}
     if(!record){n=log.getLastRow()+1;log.getRange(n,1,1,7).setNumberFormat('@').setValues([[d.requestId,d.sender,d.targetRequestId,String(d.orderNumber),'pending','',new Date().toISOString()]]);SpreadsheetApp.flush();}
+    if(notifyAdmin)adminCancelNoticePrepare_(d,a?a.values:archives[0],actor);
     if(a){
       rememberOrderNumberFloor_(a.values[0]);
-      if(!archived){var raw=sheet.getRange(a.row,1,1,17).getValues()[0],meta=adminGetMeta_(d.targetRequestId,d.orderNumber);trash.appendRow(raw.concat([new Date(),'واتساب — طلب العميل',JSON.stringify(meta)]));SpreadsheetApp.flush();}
+      if(!archived){var raw=sheet.getRange(a.row,1,1,17).getValues()[0],meta=adminGetMeta_(d.targetRequestId,d.orderNumber);trash.appendRow(raw.concat([new Date(),actor,JSON.stringify(meta)]));SpreadsheetApp.flush();}
       sheet.deleteRow(a.row);SpreadsheetApp.flush();
     }
     // Stop associated work and revoke the old edit link after the parent is removed.
@@ -248,9 +256,11 @@ function waCancelOrder_(d){
     teachers.forEach(function(t){if(t.values[5]!=='ملغي'){ajyal.getRange(t.row,6).setValue('ملغي');ajyal.getRange(t.row,9).setValue(new Date().toISOString());}});
     var links=customerEditSheet_(false),tokenRow=customerEditFind_(links,1,d.targetRequestId);if(tokenRow)links.deleteRow(tokenRow);
     adminRemoveMeta_(d.targetRequestId);
-    adminLog_('واتساب — طلب العميل','إلغاء الطلب وحذف صفه قبل طباعة الستكر',d.orderNumber,d.targetRequestId,a?a.row:0,a?a.values:[],[]);
+    adminLog_(actor,'إلغاء الطلب وحذف صفه قبل طباعة الستكر',d.orderNumber,d.targetRequestId,a?a.row:0,a?a.values:[],[]);
     var result={ok:true,result:'success',cancelled:true,orderNumber:String(d.orderNumber),targetRequestId:d.targetRequestId};
-    log.getRange(n,5,1,2).setValues([['cancelled',JSON.stringify(result)]]);SpreadsheetApp.flush();return result;
+    log.getRange(n,5,1,2).setValues([['cancelled',JSON.stringify(result)]]);SpreadsheetApp.flush();
+    if(notifyAdmin)adminCancelNoticeComplete_(d);
+    return result;
   }catch(e){return waFail_('CANCEL_UNCERTAIN');}finally{lock.releaseLock();}
 }
 
