@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const backend = fs.readFileSync(new URL('../الرمز.js', import.meta.url), 'utf8');
-const code = html.slice(html.indexOf('    async function refreshFormTiming()'), html.indexOf('    function postPendingOrder()'));
+const code = html.slice(html.indexOf('    async function refreshFormTiming()'), html.indexOf('    async function postPendingOrder()'));
 const serverNow = Date.parse('2026-12-05T05:00:00Z');
 
 function fixture({age = 60000, skew = 0, fetch, changed = false} = {}) {
@@ -14,7 +14,7 @@ function fixture({age = 60000, skew = 0, fetch, changed = false} = {}) {
   class PhoneDate extends Date { static now() { return serverNow + skew; } }
   const fields = {name: 'حجز تجريبي محلي', phone: '0790000000', items: [{productId: 'grade3_bag', qty: 1, folderQty: 1, paperQty: 0}]};
   const c = vm.createContext({
-    Date: PhoneDate, performance: {now: () => tick}, AbortController,
+    window: {dispatchEvent() {}}, Event, Date: PhoneDate, performance: {now: () => tick}, AbortController,
     setTimeout(fn, ms) { if (ms <= 1500) { tick += ms; return setTimeout(fn, 0); } return setTimeout(fn, ms); },
     clearTimeout, fetch: fetch || (async () => ({ok: true, json: async () => ({ok: true, time: new Date(serverNow).toISOString()})})),
     WEB_APP_URL: 'https://booking.test/exec', formStartedTick: 0, formOpenedAt: 0,
@@ -39,7 +39,7 @@ function serverValidation(formOpenedAt) {
   Object.assign(c, {
     CacheService: {getScriptCache: () => ({})},
     LockService: {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})},
-    SpreadsheetApp: {openById: () => ({getSheetByName: () => ({})})},
+    SpreadsheetApp: {openById: () => ({getSheetByName: () => ({getLastRow: () => 1})})},
     normalizeAjyal_: () => [], readTemporaryResult_: () => null,
     ensureHeaders_() {}, findResultByRequestId_: () => null
   });
