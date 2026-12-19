@@ -1172,6 +1172,9 @@
 
 .product-details{margin-top:12px;font-size:12px;line-height:1.9}.product-details summary{cursor:pointer;min-height:44px;padding:8px;color:#876719}.product-details p{margin:0;padding:8px}
 .header-inner{flex-wrap:wrap}
+
+.wizard-nav{flex-wrap:wrap}
+.wizard-nav #sending-status{flex:1 0 100%;width:100%;margin:0;padding:7px 10px;line-height:1.55;border-radius:10px;background:#eff6ff;color:#123d77;font-weight:700;text-align:center}
 </style>
 <style>
 /* Clear product sections, readable prices and touch-friendly controls. */
@@ -2030,6 +2033,8 @@ function initializeWizard(){
   var controls=wizardElement('div','wizard-controls');var prev=wizardElement('button','wizard-prev','السابق');prev.id='wizard-prev';prev.type='button';prev.onclick=function(){navigateWizard(wizardStep-1);};
   var next=wizardElement('button','main-button wizard-next','التالي: البيانات والتأكيد');next.id='wizard-next';next.type='button';next.onclick=function(){navigateWizard(wizardStep+1);};
   var submit=document.getElementById('submit-button');submit.textContent='تأكيد الحجز';controls.append(prev,next,submit);nav.append(total,controls,wizardElement('small','wizard-assurance','راجع بياناتك وملخص طلبك ثم أكّد الحجز من هذه الصفحة'));sidebar.append(nav);
+  const indicator=document.getElementById('sending-status');
+  indicator.setAttribute('role','status');indicator.setAttribute('aria-live','polite');nav.append(indicator);
   contact.querySelector('.section-title').lastElementChild.textContent='بيانات صاحب الحجز والتوصيل';
   document.getElementById('name').placeholder='اسم صاحب الحجز';
   main.addEventListener('input',function(e){clearFieldError(e.target);decorateAjyalCards();if(wizardStep===2)buildWizardReview();});main.addEventListener('change',function(e){clearFieldError(e.target);decorateAjyalCards();if(wizardStep===2)buildWizardReview();});
@@ -2162,7 +2167,7 @@ function buildWizardReview(){
         var controller=new AbortController();
         var timer=setTimeout(function(){controller.abort();},attempt===0?12000:18000);
         try{
-          var response=await fetch(WEB_APP_URL+'?action=catalog',{signal:controller.signal,cache:'no-store'});
+          var response=await fetch('https://altahdir-ai-agent.onrender.com/booking-v1/catalog',{signal:controller.signal,cache:'no-store'});
           if(!response.ok)throw new Error('CATALOG_HTTP_'+response.status);
           var data=await response.json();
           if(!data.ok||!data.canonical||!data.products)throw new Error('CATALOG_UNAVAILABLE');
@@ -2976,7 +2981,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
         var controller = new AbortController();
         var timer = setTimeout(function() { controller.abort(); }, 12000);
         try {
-          var response = await fetch(WEB_APP_URL + '?action=ping&_=' + Math.random().toString(36).slice(2), {
+          var response = await fetch('https://altahdir-ai-agent.onrender.com/booking-v1/time', {
             signal: controller.signal, cache: 'no-store'
           });
           if (!response.ok) throw new Error('FORM_TIME_HTTP_' + response.status);
@@ -3015,249 +3020,83 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
           : 'تعذر التحقق من الأسعار. بياناتك ما زالت موجودة ولم يُرسل الطلب بعد. اضغط «تأكيد الحجز» للمحاولة مجددًا.');return;
       }finally{checkingOrder=false;setSendingState(false);}
 
-      busyRetries = 0;
-      pendingOrder =
-        collectOrderData();
-
-      submitting = true;
-      setSendingState(
-        true
-      );
-      hideError();
-      stopStatusPolling();
-
+      queued=false;queueFailures=0;
+      pendingOrder=collectOrderData();
+      if(!pendingOrder.customerEditToken){showError('افتحي رابط الحجز في متصفح حديث وآمن.');return;}
+      submitting=true;setSendingState(true);hideError();rememberQueue();
+      window.dispatchEvent(new Event('karam-submitting'));
       postPendingOrder();
     }
 
-    var busyRetries = 0;
-    var statusDelay = 0;
-    function postPendingOrder() {
-      if (
-        !submitting ||
-        !pendingOrder
-      ) {
-        return;
-      }
-
-      var form =
-        document.getElementById(
-          'post-form'
-        );
-
-      var dataInput =
-        document.getElementById(
-          'post-data'
-        );
-
-      if (
-        !form ||
-        !dataInput
-      ) {
-        submitting = false;
-        setSendingState(
-          false
-        );
-
-        showError(
-          'تعذر تجهيز نموذج الإرسال.'
-        );
-
-        return;
-      }
-
-      form.action =
-        WEB_APP_URL;
-
-      form.target =
-        'post-frame';
-
-      dataInput.value =
-        JSON.stringify(
-          pendingOrder
-        );
-
-      setSendingMessage(
-        'جاري حفظ الطلب واستلام رقم الطلب...'
-      );
-
-      /*
-       * إرسال POST مرة واحدة فقط بعد نجاح فحص الخادم.
-       */
-      statusDelay = 1400;
-      form.submit();
-      window.dispatchEvent(new Event('karam-submitting'));
-
-      statusTimer =
-        setTimeout(
-          function() {
-            pollOrderStatus(
-              pendingOrder
-                .requestId
-            );
-          },
-          1500
-        );
-
-      totalTimeout =
-        setTimeout(
-          function() {
-            stopStatusPolling();
-
-            submitting = false;
-            setSendingState(
-              false
-            );
-
-            showError('تعذّر التأكد من تسجيل الحجز. لا تعيدي الإرسال قبل مراجعة واتساب أو الاستعلام عن الطلب.', 'https://wa.me/962798382004');
-          },
-          105000
-        );
+    const queueKey='altahdir_pending_v1';
+    let queued=false,queueFailures=0;
+    function rememberQueue(){
+      try{
+        const {requestId,customerEditToken}=pendingOrder;
+        localStorage.setItem(queueKey,JSON.stringify({requestId,customerEditToken,queued,at:Date.now()}));
+        if(!queued&&localStorage.getItem('altahdir_draft_saving')!=='off')
+          sessionStorage.setItem(queueKey,JSON.stringify(pendingOrder));
+        if(queued)sessionStorage.removeItem(queueKey);
+      }catch(ignore){}
     }
-
-    /*
-     * دالة ثابتة يستدعيها Apps Script عبر JSONP.
-     * لا نحذفها ولا نغيّر اسمها أثناء الطلب.
-     */
-    window.altahdirOrderStatusCallback =
-      function(payload) {
-        if (
-          !submitting ||
-          !pendingOrder
-        ) {
-          return;
+    function finishQueue(response){
+      clearTimeout(statusTimer);
+      try{
+        if(JSON.parse(localStorage.getItem(queueKey)||'{}').requestId===pendingOrder.requestId)localStorage.removeItem(queueKey);
+        sessionStorage.removeItem(queueKey);
+      }catch(ignore){}
+      queued=false;queueFailures=0;
+      handleServerResponse(response);
+    }
+    function resumeQueue(){
+      if(submitting)return;
+      try{
+        const info=JSON.parse(localStorage.getItem(queueKey)||'null');
+        if(!info||!info.requestId||Date.now()-info.at>7*86400000)return;
+        const draft=JSON.parse(sessionStorage.getItem(queueKey)||'null');
+        queued=!!info.queued;
+        pendingOrder=draft&&draft.requestId===info.requestId?draft:info;
+        submitting=true;setWizardStep(2,true);setSendingState(true);
+        postPendingOrder();
+      }catch(ignore){}
+    }
+    async function postPendingOrder(){
+      if(!submitting||!pendingOrder)return;
+      clearTimeout(statusTimer);
+      const id=pendingOrder.requestId;
+      const check=queued||!pendingOrder.items;
+      const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),16000);
+      let wait=2500;
+      if(!check)setSendingMessage('جارٍ تسليم الطلب. لا تعيدي الإرسال.');
+      try{
+        const r=await fetch('https://altahdir-ai-agent.onrender.com/booking-v1',{
+          method:'POST',credentials:'omit',cache:'no-store',signal:ctl.signal,
+          headers:{'Content-Type':'text/plain;charset=UTF-8'},
+          body:JSON.stringify(check?{check:true,requestId:id}:pendingOrder)
+        });
+        const data=await r.json();
+        if(!submitting||pendingOrder.requestId!==id)return;
+        if(r.ok&&data.state==='complete'&&data.result?.requestId===id){
+          return finishQueue(data.result);
         }
-
-        if (payload && payload.result && payload.result.requestId !== pendingOrder.requestId) return;
-        removeStatusScript();
-
-        if (
-          payload &&
-          payload.ready === true &&
-          payload.result
-        ) {
-          stopStatusPolling();
-
-          // Only SERVER_BUSY guarantees that this attempt never acquired the write lock.
-          // Its error is cached by ID, so a confirmed rejection needs a fresh ID.
-          if (payload.result.result === 'error' && payload.result.code === 'SERVER_BUSY') {
-            if (busyRetries === 0) {
-              busyRetries++;
-              pendingOrder.requestId = createRequestId();
-              setSendingMessage('ضغط على الحجوزات. سنعيد المحاولة تلقائيًا، اتركي الصفحة مفتوحة.');
-              statusTimer = setTimeout(postPendingOrder, 1500 + Math.floor(Math.random()*2000));
-              return;
-            }
-            payload.result.message = 'لم يتم تسجيل الحجز بسبب الضغط. بياناتك محفوظة في هذه الصفحة، حاولي بعد قليل.';
-          }
-          handleServerResponse(
-            payload.result
-          );
-
-          return;
+        if(r.status===400&&data.state==='invalid'){
+          return finishQueue({result:'error',message:'تعذر قبول الطلب. راجعي رقم الهاتف والبيانات ثم أكّدي الحجز.'});
         }
-
-        statusTimer =
-          setTimeout(
-            function() {
-              pollOrderStatus(
-                pendingOrder.requestId
-              );
-            },
-            statusDelay = Math.min(5000, statusDelay + 900)
-          );
-      };
-
-    function pollOrderStatus(
-      requestId
-    ) {
-      if (
-        !submitting ||
-        !requestId
-      ) {
-        return;
-      }
-
-      removeStatusScript();
-
-      var script =
-        document.createElement(
-          'script'
-        );
-
-      script.id =
-        'altahdir-status-script';
-
-      script.async =
-        true;
-
-      script.src =
-        WEB_APP_URL +
-        '?action=orderStatus' +
-        '&requestId=' +
-        encodeURIComponent(
-          requestId
-        ) +
-        '&callback=altahdirOrderStatusCallback' +
-        '&_=' +
-        Date.now();
-
-      script.onerror =
-        function() {
-          removeStatusScript();
-
-          if (!submitting) {
-            return;
-          }
-
-          statusTimer =
-            setTimeout(
-              function() {
-                pollOrderStatus(
-                  requestId
-                );
-              },
-              2000
-            );
-        };
-
-      document.head.appendChild(
-        script
-      );
-    }
-
-    function removeStatusScript() {
-      var oldScript =
-        document.getElementById(
-          'altahdir-status-script'
-        );
-
-      if (
-        oldScript &&
-        oldScript.parentNode
-      ) {
-        oldScript.parentNode
-          .removeChild(
-            oldScript
-          );
-      }
-    }
-
-    function stopStatusPolling() {
-      clearTimeout(
-        statusTimer
-      );
-
-      clearTimeout(
-        totalTimeout
-      );
-
-      statusTimer =
-        null;
-
-      totalTimeout =
-        null;
-
-      removeStatusScript();
+        if(r.status===404&&data.state==='missing'&&!queued&&!pendingOrder.items&&++queueFailures>=4){
+          return finishQueue({result:'error',message:'لم يصل الطلب إلى قائمة الانتظار. راجعي البيانات ثم أكّدي الحجز.'});
+        }
+        if(r.status===409){queued=true;rememberQueue();}
+        if(!r.ok||data.state!=='queued')throw Error('retry');
+        queued=true;queueFailures=0;rememberQueue();
+        const pos=Math.max(1,Number(data.position)||1);
+        setSendingMessage('استلمنا طلبك في قائمة الانتظار. '+(pos>1?'أمامك '+(pos-1)+' طلب. ':'')+'سيظهر رقم الحجز بعد الحفظ. لا تعيدي الإرسال.');
+        wait=Math.min(12000,2200+pos*200);
+      }catch(error){
+        queueFailures++;
+        wait=Math.min(20000,2000*queueFailures);
+        setSendingMessage(queued?'طلبك في قائمة الانتظار. نعيد التحقق من رقم الحجز تلقائيًا.':'تعذّر تأكيد الاستلام. نعيد المحاولة بنفس المعرّف، لا تعيدي الإرسال.');
+      }finally{clearTimeout(timeout)}
+      if(submitting&&pendingOrder.requestId===id)statusTimer=setTimeout(postPendingOrder,wait+Math.random()*800);
     }
 
     function handleServerResponse(
@@ -3469,6 +3308,8 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
     function setSendingState(
       isSending
     ) {
+      const content=document.querySelector('.wizard-content');
+      if(content)content.inert=isSending;
       var prev=document.getElementById("wizard-prev"),next=document.getElementById("wizard-next");
       if(prev)prev.disabled=isSending;if(next)next.disabled=isSending;
       var button =
@@ -4035,14 +3876,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
 
     function createRequestId() {
       const referredByKaram = new URLSearchParams(window.location.search).get('karam') === '0798382004';
-      return (
-        (referredByKaram ? 'req_wa0798382004_' : 'req_') +
-        Date.now() +
-        '_' +
-        Math.random()
-          .toString(36)
-          .slice(2, 10)
-      );
+      return (referredByKaram ? 'req_wa0798382004_' : 'req_') + createCustomerEditToken().slice(0,48);
     }
 
     window.addEventListener(
@@ -4064,6 +3898,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
         calculateTotals();
         updateNetworkStatus();
         initializeDraftSaving();
+        resumeQueue();
         refreshCanonicalCatalog().catch(()=>showToast("تعذر تحديث المنتجات؛ سنعيد التحقق قبل تأكيد الحجز."));
       }
     );
