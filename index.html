@@ -3015,6 +3015,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
           : 'تعذر التحقق من الأسعار. بياناتك ما زالت موجودة ولم يُرسل الطلب بعد. اضغط «تأكيد الحجز» للمحاولة مجددًا.');return;
       }finally{checkingOrder=false;setSendingState(false);}
 
+      busyRetries = 0;
       pendingOrder =
         collectOrderData();
 
@@ -3028,6 +3029,8 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
       postPendingOrder();
     }
 
+    var busyRetries = 0;
+    var statusDelay = 0;
     function postPendingOrder() {
       if (
         !submitting ||
@@ -3080,6 +3083,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
       /*
        * إرسال POST مرة واحدة فقط بعد نجاح فحص الخادم.
        */
+      statusDelay = 1400;
       form.submit();
       window.dispatchEvent(new Event('karam-submitting'));
 
@@ -3091,7 +3095,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
                 .requestId
             );
           },
-          700
+          1500
         );
 
       totalTimeout =
@@ -3104,12 +3108,9 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
               false
             );
 
-            showError(
-              'تم إرسال الطلب، لكن تعذر استلام النتيجة. ' +
-              'افتح سجل التنفيذ في Apps Script للتحقق من خطأ doPost أو doGet.'
-            );
+            showError('تعذّر التأكد من تسجيل الحجز. لا تعيدي الإرسال قبل مراجعة واتساب أو الاستعلام عن الطلب.', 'https://wa.me/962798382004');
           },
-          45000
+          105000
         );
     }
 
@@ -3126,6 +3127,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
           return;
         }
 
+        if (payload && payload.result && payload.result.requestId !== pendingOrder.requestId) return;
         removeStatusScript();
 
         if (
@@ -3135,6 +3137,18 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
         ) {
           stopStatusPolling();
 
+          // Only SERVER_BUSY guarantees that this attempt never acquired the write lock.
+          // Its error is cached by ID, so a confirmed rejection needs a fresh ID.
+          if (payload.result.result === 'error' && payload.result.code === 'SERVER_BUSY') {
+            if (busyRetries === 0) {
+              busyRetries++;
+              pendingOrder.requestId = createRequestId();
+              setSendingMessage('ضغط على الحجوزات. سنعيد المحاولة تلقائيًا، اتركي الصفحة مفتوحة.');
+              statusTimer = setTimeout(postPendingOrder, 1500 + Math.floor(Math.random()*2000));
+              return;
+            }
+            payload.result.message = 'لم يتم تسجيل الحجز بسبب الضغط. بياناتك محفوظة في هذه الصفحة، حاولي بعد قليل.';
+          }
           handleServerResponse(
             payload.result
           );
@@ -3149,7 +3163,7 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
                 pendingOrder.requestId
               );
             },
-            1400
+            statusDelay = Math.min(5000, statusDelay + 900)
           );
       };
 
