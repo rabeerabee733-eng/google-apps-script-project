@@ -1,7 +1,7 @@
 var SHEET_ID = '1He3MxPqQGcoOgUGEPoI1iVX6L5-U7j2TjQll2dWhr_w';
 var SHEET_NAME = 'الطلبات';
 var WA_NUMBER = '0798382004';
-var APP_VERSION = '2026-12-14-ADMIN-CANCEL-V1';
+var APP_VERSION = '2026-12-19-BOOKING-V2';
 var ADMIN_VERSION = '2026-10-14-FINANCE-V13';
 var ADMIN_EMAILS = ['rabeerabee733@gmail.com'];
 var ADMIN_LOG_SHEET_NAME = 'سجل الإدارة';
@@ -392,6 +392,9 @@ function statusResponse_(params) {
     );
   }
 
+
+  // Do not repeatedly scan Sheets or expose a row before service registration commits.
+  if (bookingPending_(requestId)) return jsonpResponse_(callback,{ready:false,version:APP_VERSION,result:null});
   var result = null;
 
   try {
@@ -432,7 +435,22 @@ function statusResponse_(params) {
   );
 }
 
+
+function bookingPending_(id) {
+  try { return Boolean(CacheService.getScriptCache().get('booking_pending_'+id)); }
+  catch(ignore) { return false; }
+}
+
 function saveOrder_(data) {
+  var id=cleanId_(data && data.requestId,80);
+  if(!id)return saveBookingLocked_(data);
+  var key='booking_pending_'+id;
+  try { CacheService.getScriptCache().put(key,'1',90); } catch(ignore) {}
+  try { return saveBookingLocked_(data); }
+  finally { try { CacheService.getScriptCache().remove(key); } catch(ignore) {} }
+}
+
+function saveBookingLocked_(data) {
   data = data || {};
 
   var requestId =
@@ -477,7 +495,7 @@ function saveOrder_(data) {
   try {
     locked =
       lock.tryLock(
-        20000
+        60000
       );
 
     if (!locked) {
@@ -506,11 +524,13 @@ function saveOrder_(data) {
       );
     }
 
-    ensureHeaders_(
-      sheet
-    );
 
-    var previousResult =
+    // One consistent snapshot under the write lock for id, both phones and numbering.
+    var last=sheet.getLastRow();
+    if (!last) ensureHeaders_(sheet);
+    var existing=last>1?sheet.getRange(2,1,last-1,17).getDisplayValues():[];
+
+    var previousResult = existing.some(function(r){return r[16]===requestId;}) &&
       findResultByRequestId_(
         sheet,
         requestId
@@ -698,13 +718,13 @@ function saveOrder_(data) {
     if (
       phoneExists_(
         sheet,
-        mainPhone
+        mainPhone, existing
       ) ||
       (
         secondPhone &&
         phoneExists_(
           sheet,
-          secondPhone
+          secondPhone, existing
         )
       )
     ) {
@@ -758,7 +778,7 @@ function saveOrder_(data) {
         ajyal.length
       );
 
-    var row = nextOrderNumber_(sheet);
+    var row = nextOrderNumber_(sheet,existing);
     var orderNumber = row;
 
     var values = [[
@@ -1348,9 +1368,9 @@ function displayPhone_(
     : '';
 }
 
-function phoneExists_(sheet,phone) {
-  if(!phone||sheet.getLastRow()<2)return false;
-  var rows=sheet.getRange(2,1,sheet.getLastRow()-1,17).getDisplayValues();
+function phoneExists_(sheet,phone,rows) {
+  if(!phone)return false;
+  if(!rows)rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,17).getDisplayValues():[];
   return rows.some(function(row){
     if(canonicalPhone_(row[3])!==phone&&canonicalPhone_(row[4])!==phone)return false;
     // Unknown state fails closed. Only a dispatched/printed previous order permits another.
@@ -1358,11 +1378,12 @@ function phoneExists_(sheet,phone) {
   });
 }
 
-function nextOrderNumber_(sheet) {
+function nextOrderNumber_(sheet,existing) {
   // New order numbers match their physical row. Never renumber existing orders.
   // Physical deletion must not cause an issued/cancelled number to be reused.
-  var next=Math.max(2,sheet.getLastRow()+1);
-  if(sheet.getLastRow()>1)sheet.getRange(2,1,sheet.getLastRow()-1,1).getDisplayValues().forEach(function(r){var n=Number(r[0]);if(Number.isSafeInteger(n)&&n>0)next=Math.max(next,n+1);});
+  var last=existing?existing.length+1:sheet.getLastRow();
+  var next=Math.max(2,last+1);
+  if(last>1)(existing||sheet.getRange(2,1,last-1,1).getDisplayValues()).forEach(function(r){var n=Number(r[0]);if(Number.isSafeInteger(n)&&n>0)next=Math.max(next,n+1);});
   var log=SpreadsheetApp.openById(SHEET_ID).getSheetByName('إلغاءات واتساب');
   if(log&&log.getLastRow()>1)log.getRange(2,4,log.getLastRow()-1,1).getDisplayValues().forEach(function(r){var n=Number(r[0]);if(Number.isSafeInteger(n)&&n>0)next=Math.max(next,n+1);});
   return next;
