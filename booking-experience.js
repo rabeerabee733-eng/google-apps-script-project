@@ -19,7 +19,7 @@ async function startSiteJourney(){
  window.addEventListener('altahdir-booking-completed',async()=>{
   try{
    const id=lastOrder?.requestId;
-   if(!/^req_wa0798382004_\d+_[a-z0-9]+$/.test(id))return;
+   if(!/^req_wa0798382004_(?:\d+_[a-z0-9]+|[a-f0-9]{48})$/.test(id))return;
    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
    note('success',Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''));
   }catch{}
