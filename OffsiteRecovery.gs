@@ -2,7 +2,7 @@
  * Encrypted chunks remain private. Recovery key is a Script Property, not a Drive file.
  */
 function offsiteRecovery_(d){
- var lock=LockService.getScriptLock();if(!lock.tryLock(1000))return waFail_('BACKUP_BUSY');
+ var lock=LockService.getUserLock();if(!lock.tryLock(1000))return waFail_('BACKUP_BUSY');
  try{
   var p=PropertiesService.getScriptProperties(),rootId=p.getProperty('KARAM_RECOVERY_FOLDER_ID'),root;
   if(d.action==='setup'){
