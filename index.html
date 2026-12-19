@@ -1237,6 +1237,37 @@
 #submit-button{background:#15803d;color:#fff;font-weight:800}
 #submit-button:hover{background:#166534}
 @media(max-width:768px){.booking-section>.form-grid{padding:13px}.booking-section-title{font-size:17px}.booking-total-final{font-size:17px}.wizard-step-button{font-size:13px}.wizard-nav-total strong{color:#14532d}}
+
+/* Keep bulk choices above the counters, even in narrow desktop cards. */
+.catalog-section .product-card.is-selected .product-split-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+  align-items: end;
+  row-gap: 12px;
+}
+.catalog-section .product-split-row > [role="group"] > button {
+  flex: 1 1 145px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.catalog-section .product-split-row .field-mini {
+  width: 100%;
+  margin-bottom: 0;
+}
+.catalog-section .product-split-row .field-mini label {
+  min-height: 0;
+  justify-content: center;
+}
+.catalog-section .product-card .qty-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+.catalog-section .product-card .qty-stepper .qty-input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+}
 </style>
 </head>
 
