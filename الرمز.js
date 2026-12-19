@@ -1,7 +1,7 @@
 var SHEET_ID = '1He3MxPqQGcoOgUGEPoI1iVX6L5-U7j2TjQll2dWhr_w';
 var SHEET_NAME = 'الطلبات';
 var WA_NUMBER = '0798382004';
-var APP_VERSION = '2026-12-19-BOOKING-V2';
+var APP_VERSION = '2026-12-19-QUEUE-V1';
 var ADMIN_VERSION = '2026-10-14-FINANCE-V13';
 var ADMIN_EMAILS = ['rabeerabee733@gmail.com'];
 var ADMIN_LOG_SHEET_NAME = 'سجل الإدارة';
@@ -336,6 +336,12 @@ function doPost(e) {
     );
   }
 
+  // Machine receipt for the durable dispatcher. A failed lock attempt must
+  // never mask a later success under the same request ID.
+  if (e && e.parameter && e.parameter.receipt === 'queue-v1') {
+    return ContentService.createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   storeTemporaryResult_(
     result
   );
