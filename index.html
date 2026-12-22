@@ -2914,8 +2914,25 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
       return true;
     }
 
+    // Optional attribution metadata only; unavailable tracking never blocks booking.
+    function bookingAttributionFields() {
+      try {
+        const search=new URLSearchParams(window.location.search);
+        const visit=new URLSearchParams(window.location.hash.slice(1)).get('visit');
+        if(search.get('karam')==='0798382004'&&/^[a-f0-9]{32}$/.test(visit||''))
+          return {attributionVisit:visit};
+        const source=String(search.get('utm_source')||'').toLowerCase();
+        const medium=String(search.get('utm_medium')||'').toLowerCase();
+        const adId=search.get('ad_id');
+        if(['meta','facebook','instagram','fb','ig'].includes(source)&&['paid','cpc','paid_social'].includes(medium)&&/^[1-9]\d{5,29}$/.test(adId||''))
+          return {attributionWebsiteSource:'meta',attributionWebsiteAdId:adId};
+        return search.has('fbclid')?{attributionMetaClick:true}:{};
+      }catch{return {};}
+    }
+
     function collectOrderData() {
       return {
+        ...bookingAttributionFields(),
         customerEditToken: createCustomerEditToken(),
         ajyal: { enabled: document.getElementById('ajyal-enabled').checked,
           teachers: document.getElementById('ajyal-enabled').checked ? collectAjyalTeachers() : [] },
