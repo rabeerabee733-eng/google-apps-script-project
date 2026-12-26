@@ -48,7 +48,7 @@ $('form').onsubmit=async e=>{
  try{
   const data=await rpc('customerEditSave',payload);confirmed=data?.saved===true;
   if(!confirmed)throw new Error('تعذر تأكيد نتيجة الحفظ. اضغط تحديث بيانات الطلب للتحقق قبل إعادة الحفظ.');
-  render(validView(data));const text=assisted?'تم تعديل الطلب بنجاح ✓ رقم الطلب '+data.orderNumber+' لم يتغير.':'تم تعديل طلبك بنجاح ✓ رقم طلبك '+data.orderNumber+' لم يتغير.';
+  render(validView(data));const text=assisted?'تم تعديل الطلب بنجاح ✓ رقم الطلب '+data.orderNumber+' لم يتغير.'+(data.notificationQueued?' تم إدراج ملخص الطلب للإرسال عبر واتساب.':''):'تم تعديل طلبك بنجاح ✓ رقم طلبك '+data.orderNumber+' لم يتغير.';
   message(text,'success');saveMessage(text,'success');$('save').textContent='تم حفظ التعديلات ✓';savedSummary(data);
  }catch(error){
   const text=confirmed?'تم حفظ التعديلات بنجاح، لكن تعذر تحديث العرض. اضغط تحديث بيانات الطلب.':errorText(error,'تعذر تأكيد نتيجة الحفظ. اضغط تحديث بيانات الطلب للتحقق قبل إعادة الحفظ.');

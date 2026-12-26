@@ -13,7 +13,8 @@ test('staff edits an existing order with no customer link, without changing its 
  assert.equal(result.saved,true);assert.equal(result.order.name,p.name);assert.equal(result.totals.grandTotal,35);
  assert.equal(getRow()[0],before[0]);assert.equal(getRow()[16],before[16]);assert.equal(getRow()[15],before[15]);
  assert.equal(sheets[c.CUSTOMER_EDIT_SHEET_],undefined);
- assert.equal(sheets['إشعارات تعديل الطلبات'],undefined);
+ assert.equal(result.notificationQueued,true);
+ const notices=c.customerEditNotices_('edit_notifications',{}).events;assert.equal(notices.length,1);assert.equal(notices[0].targetRequestId,id);assert.equal(notices[0].sender,'962790000000');assert.match(notices[0].text,/تم تعديل طلبك بنجاح من خلال الإدارة/);assert.match(notices[0].text,/35 د.أ/);assert.doesNotMatch(notices[0].text,/PRIVATE|malicious note/);
 });
 test('staff assistance preserves customer link and revision conflicts',()=>{
  init();
@@ -43,4 +44,20 @@ test('public and assisted editor share the same form, authenticated RPC and no b
  assert(form.includes('if(assisted){load();}else google.script.url.getLocation'));
  assert(admin.includes('frame.srcdoc=html'));assert(admin.includes('a.frame?.contentWindow!==frameWindow'));
  assert(admin.includes("adminRpc('adminAssistSave',[a.id,arg])"));
+});
+
+test('admin summary only queues on real changes and follows the saved contact, not a stale number',()=>{
+ init(false);
+ let p=body(c.adminAssistLoad(id));delete p.token;
+ let result=c.adminAssistSave(id,p);
+ assert.equal(result.notificationQueued,false);
+ p=body(c.adminAssistLoad(id));p.phone='0780000000';p.address='عنوان محدث';
+ result=c.adminAssistSave(id,p);
+ assert.equal(result.notificationQueued,true);
+ const notices=c.customerEditNotices_('edit_notifications',{}).events;
+ assert.equal(notices.length,1);assert.equal(notices[0].sender,'962780000000');assert.match(notices[0].text,/عنوان محدث/);
+ assert.throws(()=>c.adminAssistSave(id,p),/تغير الطلب/);
+ assert.equal(c.customerEditNotices_('edit_notifications',{}).events.length,1);
+ c.customerEditNotices_('edit_notifications_ack',{ids:[notices[0].id]});
+ assert.equal(c.customerEditNotices_('edit_notifications',{}).events.length,0);
 });

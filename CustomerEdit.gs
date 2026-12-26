@@ -156,7 +156,7 @@ function customerEditApply_(payload,access,notifyWhatsApp,staffActor) {
       adminLog_(staffActor||'العميل',staffActor?'تعديل طلب بواسطة الإدارة نيابة عن العميل':'تعديل طلب بواسطة العميل',old[0],old[16],access.row,old,after);
       if(plan.changes.length)adminLog_(staffActor||'العميل',staffActor?'تعديل اشتراكات أجيال بواسطة الإدارة':'تعديل اشتراكات أجيال بواسطة العميل',old[0],old[16],access.row,[],['تم تحديث '+plan.changes.length+' سجل اشتراك']);
       if(access.tokenSheet)access.tokenSheet.getRange(access.tokenRow,4).setValue(editedAt);
-      if(notifyWhatsApp){notification={};customerEditQueueNotice_(old,after,editedAt,notification);}
+      if(notifyWhatsApp&&(!staffActor||plan.changes.length||customerEditNoticeChanged_(old,after))){notification={};customerEditQueueNotice_(staffActor?after:old,after,editedAt,notification,!!staffActor);}
     } catch(error) {
       console.error('CUSTOMER_EDIT_SAVE_FAILURE',String(error&&error.stack||error));
       if(notification&&notification.sheet&&notification.row<=notification.sheet.getLastRow())notification.sheet.deleteRow(notification.row);
@@ -165,7 +165,7 @@ function customerEditApply_(payload,access,notifyWhatsApp,staffActor) {
       range.setValues(backup);applied.reverse().forEach(function(c){if(c.before)ajyal.getRange(c.actualRow,1,1,12).setValues([c.before]);else ajyal.deleteRow(c.actualRow);});SpreadsheetApp.flush();throw new Error('تعذر حفظ التعديل. أعد فتح الرابط للتحقق من الطلب ثم حاول مجددًا.');
     }
     access.values=after;
-    var result=customerEditView_(access);result.saved=true;return result;
+    var result=customerEditView_(access);result.saved=true;if(staffActor)result.notificationQueued=!!(notification&&notification.sheet);return result;
 }
 function adminCustomerEditLink(requestId) {
   requireAdmin_();var lock=LockService.getScriptLock();lock.waitLock(20000);
@@ -189,10 +189,14 @@ function customerEditNoticeSheet_(create){
  if(!s&&create){s=ss.insertSheet('إشعارات تعديل الطلبات');s.getRange(1,1,1,7).setValues([['معرف الإشعار','واتساب العميل','معرف الطلب','رقم الطلب','الملخص','وقت التعديل','حالة الإشعار']]);s.setFrozenRows(1);}
  return s;
 }
-function customerEditQueueNotice_(before,after,at,receipt){
+// Compare customer-facing saved fields only, not private staff notes or status.
+function customerEditNoticeChanged_(before,after){
+ return before.slice(2,15).some(function(v,i){return String(v)!==String(after[i+2]);});
+}
+function customerEditQueueNotice_(before,after,at,receipt,staff){
  var phone=canonicalPhone_(before[3]),sender='962'+String(phone).replace(/^0/,'');
  if(!/^9627\d{8}$/.test(sender))return null;
- var text='تم تعديل طلبك بنجاح ✅\nرقم الطلب: '+after[0]+'\n'+after[14]+'\n\nالمنتجات والخدمات: '+after[11]+' د.أ\nالتوصيل: '+after[12]+' د.أ\nالإجمالي: '+after[13]+' د.أ\nالعنوان: '+[after[5],after[6],after[7]].filter(Boolean).join('، ');
+ var text=(staff?'تم تعديل طلبك بنجاح من خلال الإدارة ✅':'تم تعديل طلبك بنجاح ✅')+'\nرقم الطلب: '+after[0]+'\n'+after[14]+'\n\nالمنتجات والخدمات: '+after[11]+' د.أ\nالتوصيل: '+after[12]+' د.أ\nالإجمالي: '+after[13]+' د.أ\nالعنوان: '+[after[5],after[6],after[7]].filter(Boolean).join('، ');
  var s=customerEditNoticeSheet_(true),r=s.getLastRow()+1;
  if(receipt){receipt.sheet=s;receipt.row=r;}
  s.getRange(r,1,1,7).setNumberFormat('@').setValues([['edit_'+Utilities.getUuid().replace(/-/g,''),sender,String(after[16]),String(after[0]),text,at,'pending']]);
@@ -238,7 +242,7 @@ function adminAssistLoad(requestId) {
 function adminAssistSave(requestId,payload) {
   var auth=orgRequire_(['ordersEdit']),lock=LockService.getScriptLock();lock.waitLock(20000);
   try {
-    return customerEditApply_(payload||{},adminAssistAccess_(requestId),false,auth.email||auth.employee||'المدير');
+    return customerEditApply_(payload||{},adminAssistAccess_(requestId),true,auth.email||auth.employee||'المدير');
   } finally {lock.releaseLock();}
 }
 function adminAssistCheck(requestId) {
