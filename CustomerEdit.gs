@@ -123,7 +123,7 @@ function customerEditSave(payload) {
   try {return customerEditApply_(payload,customerEditAccess_(payload.token),true);} finally {lock.releaseLock();}
 }
 // Caller holds the shared script lock and has already verified access.
-function customerEditApply_(payload,access,notifyWhatsApp) {
+function customerEditApply_(payload,access,notifyWhatsApp,staffActor) {
     var old=access.values,state=customerEditState_(old);
     if(state.locked)throw new Error(state.reason);
     var teachers=customerEditTeachers_(String(old[16]));
@@ -144,8 +144,8 @@ function customerEditApply_(payload,access,notifyWhatsApp) {
     var meta=portalStickerMeta_()[String(old[16])]||{};
     if(normalized.grandTotal<Number(meta.amountPaid||0))throw new Error('المبلغ الجديد أقل من المبلغ المدفوع. تواصل معنا لتسوية الفرق.');
     var values=[ajyalCell_(normalized.name),displayPhone_(normalized.mainPhone),normalized.altPhone?displayPhone_(normalized.altPhone):'',normalized.governorate,normalized.district,ajyalCell_(normalized.address),normalized.itemsCount,normalized.folderCount,normalized.paperCount,normalized.productsTotal,normalized.deliveryFee,normalized.grandTotal,ajyalCell_(text)];
-    if(payload.whatsappNote)values.push(ajyalCell_((String(old[15]||'')+'\n[تعديل واتساب] '+cleanText_(payload.whatsappNote,1000)).slice(0,5000)));
-    var range=access.sheet.getRange(access.row,3,1,values.length),backup=range.getValues(),ajyal=plan.changes.length?ajyalSheet_():null,applied=[],review=null,notification=null,previousEdited=access.tokenSheet.getRange(access.tokenRow,4).getDisplayValue();
+    if(!staffActor&&payload.whatsappNote)values.push(ajyalCell_((String(old[15]||'')+'\n[تعديل واتساب] '+cleanText_(payload.whatsappNote,1000)).slice(0,5000)));
+    var range=access.sheet.getRange(access.row,3,1,values.length),backup=range.getValues(),ajyal=plan.changes.length?ajyalSheet_():null,applied=[],review=null,notification=null,previousEdited=access.tokenSheet?access.tokenSheet.getRange(access.tokenRow,4).getDisplayValue():null;
     try {
       range.setValues([values]);
       plan.changes.forEach(function(c){c.actualRow=c.row||ajyal.getLastRow()+1;applied.push(c);ajyal.getRange(c.actualRow,1,1,12).setNumberFormat('@').setValues([c.after]);});
@@ -153,15 +153,15 @@ function customerEditApply_(payload,access,notifyWhatsApp) {
       var after=access.sheet.getRange(access.row,1,1,17).getDisplayValues()[0];
       var editedAt=new Date().toISOString();
       review=workflowAddReview_(old,after,teachers,customerEditTeachers_(String(old[16])),editedAt);
-      adminLog_('العميل','تعديل طلب بواسطة العميل',old[0],old[16],access.row,old,after);
-      if(plan.changes.length)adminLog_('العميل','تعديل اشتراكات أجيال بواسطة العميل',old[0],old[16],access.row,[],['تم تحديث '+plan.changes.length+' سجل اشتراك']);
-      access.tokenSheet.getRange(access.tokenRow,4).setValue(editedAt);
+      adminLog_(staffActor||'العميل',staffActor?'تعديل طلب بواسطة الإدارة نيابة عن العميل':'تعديل طلب بواسطة العميل',old[0],old[16],access.row,old,after);
+      if(plan.changes.length)adminLog_(staffActor||'العميل',staffActor?'تعديل اشتراكات أجيال بواسطة الإدارة':'تعديل اشتراكات أجيال بواسطة العميل',old[0],old[16],access.row,[],['تم تحديث '+plan.changes.length+' سجل اشتراك']);
+      if(access.tokenSheet)access.tokenSheet.getRange(access.tokenRow,4).setValue(editedAt);
       if(notifyWhatsApp){notification={};customerEditQueueNotice_(old,after,editedAt,notification);}
     } catch(error) {
       console.error('CUSTOMER_EDIT_SAVE_FAILURE',String(error&&error.stack||error));
       if(notification&&notification.sheet&&notification.row<=notification.sheet.getLastRow())notification.sheet.deleteRow(notification.row);
       if(review)review.sheet.deleteRow(review.row);
-      access.tokenSheet.getRange(access.tokenRow,4).setValue(previousEdited);
+      if(access.tokenSheet)access.tokenSheet.getRange(access.tokenRow,4).setValue(previousEdited);
       range.setValues(backup);applied.reverse().forEach(function(c){if(c.before)ajyal.getRange(c.actualRow,1,1,12).setValues([c.before]);else ajyal.deleteRow(c.actualRow);});SpreadsheetApp.flush();throw new Error('تعذر حفظ التعديل. أعد فتح الرابط للتحقق من الطلب ثم حاول مجددًا.');
     }
     access.values=after;
@@ -212,3 +212,37 @@ function customerEditNotices_(op,d){
 }
 
 
+
+// Authenticated staff uses the same customer UI and validation. No customer
+// bearer token is issued, rotated, or required. Resolve by unique stable ID.
+function adminAssistAccess_(requestId) {
+  var id=String(requestId||'');
+  if(!id||cleanId_(id,80)!==id)throw new Error('معرف الطلب غير صحيح.');
+  var sheet=adminOrdersSheet_(),last=sheet.getLastRow();
+  if(last<2)throw new Error('الطلب غير موجود.');
+  var found=sheet.getRange(2,17,last-1,1).createTextFinder(id).matchEntireCell(true).findAll();
+  if(found.length!==1)throw new Error('تعذر تحديد طلب واحد مطابق. أعد البحث عنه من جديد.');
+  var row=found[0].getRow();
+  return {sheet:sheet,row:row,values:sheet.getRange(row,1,1,17).getDisplayValues()[0]};
+}
+function adminAssistForm() {
+  orgRequire_(['ordersEdit']);
+  // The deployed HTML template is named CustomerEditPage (repository source: CustomerEdit.html).
+  return serveCustomerEdit_().getContent();
+}
+function adminAssistLoad(requestId) {
+  orgRequire_(['ordersEdit']);
+  var lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{return customerEditView_(adminAssistAccess_(requestId));}finally{lock.releaseLock();}
+}
+function adminAssistSave(requestId,payload) {
+  var auth=orgRequire_(['ordersEdit']),lock=LockService.getScriptLock();lock.waitLock(20000);
+  try {
+    return customerEditApply_(payload||{},adminAssistAccess_(requestId),false,auth.email||auth.employee||'المدير');
+  } finally {lock.releaseLock();}
+}
+function adminAssistCheck(requestId) {
+  orgRequire_(['ordersEdit']);
+  var lock=LockService.getScriptLock();lock.waitLock(20000);
+  try{return customerEditState_(adminAssistAccess_(requestId).values);}finally{lock.releaseLock();}
+}
