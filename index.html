@@ -1367,7 +1367,7 @@
           <label><input id="ajyal-enabled" type="checkbox" style="width:auto;min-height:0" onchange="toggleAjyal()"> إضافة خدمة تنزيل الخطط وتحليل المحتوى على أجيال</label>
           <p class="ajyal-price-badge">ديناران لكل معلمة</p>
           <p id="ajyal-count-note">الخدمة متاحة مع الحقائب الكاملة فقط، نموذج واحد لكل حقيبة كاملة.</p>
-          <p>الأولوية حسب رقم الحجز، ويجري التواصل وفق الطاقة الاستيعابية دون تحديد موعد.</p>
+          <p>التوزيع يبدأ أول يوم دوام بالفصل الثاني.</p>
           <div id="ajyal-count-fields" hidden>
             <label class="field-label" for="ajyal-count">عدد المعلمين / المعلمات المشتركين في أجيال (اختياري)</label>
             <div class="qty-stepper" style="max-width:240px;grid-template-columns:48px minmax(48px,1fr) 48px">
@@ -3207,7 +3207,12 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
     function fillSuccessScreen() {
       document.getElementById('success-edit-section').hidden=!lastOrder.customerEditUrl;
       document.getElementById('success-edit-link').href=lastOrder.customerEditUrl||'#';
-      setText('success-ajyal-confirmation','عدد المشتركين في أجيال: '+(lastOrder.ajyalCount||0)+' — قيمة الخدمة: '+(lastOrder.ajyalTotal||0)+' د.أ. الأولوية حسب رقم الحجز، وسنتواصل مع المعلمين عبر واتساب.');
+      var hasAjyal=lastOrder.ajyalCount>0 || lastOrder.ajyalTotal>0;
+      ['success-ajyal-count','success-ajyal-total'].forEach(function(id){
+        var el=document.getElementById(id);
+        if(el && el.parentElement) el.parentElement.style.display=hasAjyal?'':'none';
+      });
+      setText('success-ajyal-confirmation',(hasAjyal?'عدد المشتركين في أجيال: '+lastOrder.ajyalCount+' — قيمة الخدمة: '+lastOrder.ajyalTotal+' د.أ. ':'')+'التوزيع يبدأ أول يوم دوام بالفصل الثاني.');
       setText('success-ajyal-count',lastOrder.ajyalCount||0);
       setText('success-ajyal-total',(lastOrder.ajyalTotal||0)+' د.أ');
       setText(
@@ -3481,10 +3486,11 @@ function productUnitPrice(p,items){return Number.isFinite(p.bundlePrice)&&p.bund
           .grandTotal +
         ' د*';
 
-      message += '\nخدمة أجيال: '+(lastOrder.ajyalCount||0)+' معلم/معلمة — '+(lastOrder.ajyalTotal||0)+' د.أ';
-      if (lastOrder.ajyal && lastOrder.ajyal.enabled) {
-        message += '\n\nخدمة أجيال\n' + lastOrder.ajyal.teachers.map(function(t,i){return (i+1)+') '+t.teacherName+' — '+t.grade+' — واتساب: '+t.phone;}).join('\n') + '\nالأولوية حسب رقم الحجز دون تحديد موعد.';
+      if (lastOrder.ajyalCount>0 || lastOrder.ajyalTotal>0) message += '\nخدمة أجيال: '+(lastOrder.ajyalCount||0)+' معلم/معلمة — '+(lastOrder.ajyalTotal||0)+' د.أ';
+      if (lastOrder.ajyalCount>0 && lastOrder.ajyal && lastOrder.ajyal.enabled && Array.isArray(lastOrder.ajyal.teachers) && lastOrder.ajyal.teachers.length) {
+        message += '\n\nخدمة أجيال\n' + lastOrder.ajyal.teachers.map(function(t,i){return (i+1)+') '+t.teacherName+' — '+t.grade+' — واتساب: '+t.phone;}).join('\n');
       }
+      message += '\n\nالتوزيع يبدأ أول يوم دوام بالفصل الثاني.';
 
       window.open(
         'https://wa.me/962' +
