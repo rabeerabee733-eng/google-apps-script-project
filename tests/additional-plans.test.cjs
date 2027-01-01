@@ -6,7 +6,8 @@ test('additional plan sets retain grade and quantity, price according to the val
  const raw=[{productId:ids[0],qty:2,price:0},{productId:ids[1],qty:1,price:99}],clean=c.sanitizeItems_(raw);assert.equal(clean.ok,true);assert.deepEqual(Array.from(clean.items,i=>[i.productId,i.qty,i.price,i.paperQty,i.folderQty]),[[ids[0],2,3,2,0],[ids[1],1,3,1,0]]);
  assert.equal(c.calculateTotals_(clean.items,'عمان',0).productsTotal,9);assert.equal(c.calculateTotals_(clean.items,'عمان',0).grandTotal,11);
  assert.match(c.itemsText_(clean.items),/للصف الأول/);assert.match(c.itemsText_(clean.items),/للصف الثاني/);
- for(const id of c.PRODUCTS[ids[0]].bundleWith){const bundled=c.sanitizeItems_([...raw,{productId:id,qty:1,paperQty:1,folderQty:0}]);assert.equal(bundled.ok,true);assert.equal(bundled.items[0].price,1);assert.equal(c.calculateTotals_(bundled.items,'عمان',0).productsTotal,c.PRODUCTS[id].price+3);assert.equal(c.sanitizeItems_(bundled.items.slice(0,2)).items[0].price,3);}
+ assert(!c.bookingCatalogProducts_()[ids[0]].bundleWith.includes('english_preparation'));
+ for(const id of c.bookingCatalogProducts_()[ids[0]].bundleWith){const bundled=c.sanitizeItems_([...raw,{productId:id,qty:1,paperQty:1,folderQty:0}]);assert.equal(bundled.ok,true);assert.equal(bundled.items[0].price,1);assert.equal(c.calculateTotals_(bundled.items,'عمان',0).productsTotal,c.PRODUCTS[id].price+3);assert.equal(c.sanitizeItems_(bundled.items.slice(0,2)).items[0].price,3);}
  const unrelated=c.sanitizeItems_([...raw,{productId:'active_learning',qty:1}]);assert.equal(unrelated.items[0].price,3);
  assert.equal(c.sanitizeItems_([{productId:ids[0],qty:100}]).ok,false);assert.equal(c.sanitizeItems_([...raw,raw[0]]).ok,false);
  assert.equal(c.normalizeAjyal_({enabled:false},clean.items).length,0);
@@ -18,7 +19,7 @@ test('booking and customer edit expose optional per-grade quantity controls with
  const products=html.match(/var PRODUCTS = (\[[\s\S]*?\n    \]);/);assert.ok(products);const defs=vm.runInNewContext(products[1]);
  for(const n of [1,2,3]){const id='extra_plans_grade'+n,p=defs.find(p=>p.id===id);assert.equal(p.price,3);assert.equal(p.name,c.PRODUCTS[id].name);const card=html.match(new RegExp('<div class="product-card" data-product-id="'+id+'"[\\s\\S]*?<details'));assert.ok(card);assert.match(card[0],/max="99" value="0"/);assert.match(card[0],/عدد النسخ الإضافية/);}
  assert.match(html,/\["extra-plans", "خطط وتحليل إضافية"\]/);
- const edit=fs.readFileSync('CustomerEdit.gs','utf8');assert.match(edit,/result.catalog=Object.keys\(PRODUCTS\)/);
+ const edit=fs.readFileSync('CustomerEdit.gs','utf8');assert.match(edit,/bookingCatalogProducts_\(parsed.items\)/);
 });
 test('booking quantity changes reprice every additional set on add and removal',()=>{
  const html=fs.readFileSync('index.html','utf8'),{c:backend}=fixture();

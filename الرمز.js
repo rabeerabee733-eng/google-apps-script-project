@@ -1087,7 +1087,8 @@ function readTemporaryResult_(
 }
 
 function sanitizeItems_(
-  items
+  items,
+  existingItems
 ) {
   if (!Array.isArray(items)) {
     return {
@@ -1127,7 +1128,13 @@ function sanitizeItems_(
       };
     }
 
-    if (product.soldOut === true) {
+    // existingItems comes only from the stored order, never from the booking request.
+    if (product.legacyOnly) {
+      var previous=(existingItems||[]).find(function(item){return item.productId===id;});
+      if (!previous || integer_(rawItem.qty)>previous.qty) {
+        return {ok:false,items:[],message:'الإنجليزي متوفر فقط بصيغة PDF من متجر التحضير الرقمي بسعر دينار ونصف لكل صف. لا يمكن إضافته إلى حجز مطبوع أو زيادة كميته.'};
+      }
+    } else if (product.soldOut === true) {
       return {
         ok: false,
         items: [],
@@ -1671,7 +1678,7 @@ function adminBootstrap() {
   var productList = [];
   var key;
   for (key in PRODUCTS) {
-    if (PRODUCTS.hasOwnProperty(key)) {
+    if (PRODUCTS.hasOwnProperty(key) && !PRODUCTS[key].legacyOnly) {
       productList.push({
         key: key,
         name: PRODUCTS[key].name,
@@ -1929,6 +1936,9 @@ function adminCreateOrder(payload) {
     var sheet = adminOrdersSheet_();
     ensureHeaders_(sheet);
     var normalized = adminValidateEditable_(payload);
+    if (PRODUCTS.english_preparation && normalized.itemsText.indexOf(PRODUCTS.english_preparation.name)!==-1) {
+      throw new Error('الإنجليزي متاح في متجر التحضير الرقمي فقط.');
+    }
     var requestId = 'ADMIN-' + Utilities.getUuid();
     var rowNumber = nextOrderNumber_(sheet);
     var orderNumber = rowNumber;

@@ -11,7 +11,7 @@ function waJSON_(o){return ContentService.createTextOutput(JSON.stringify(o)).se
 function waMAC_(text,key){return Utilities.computeHmacSha256Signature(text,key,Utilities.Charset.UTF_8).map(function(b){return ('0'+((b+256)%256).toString(16)).slice(-2);}).join('');}
 function waEqual_(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length)return false;var v=0;for(var i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
 function waFail_(code){return {ok:false,result:'error',code:code};}
-function waCleanOrder_(raw){
+function waCleanOrder_(raw,existingItems){
   raw=raw||{};var o={};
   ['name','phone','altPhone','governorate','district','address','notes'].forEach(function(k){
     o[k]=String(raw[k]||'').trim();if(o[k].length>(k==='notes'?1000:500))throw new Error('FIELD_TOO_LONG');
@@ -20,7 +20,7 @@ function waCleanOrder_(raw){
   if(!o.name||!o.address||!canonicalPhone_(o.phone)||!DISTRICTS[o.governorate]||DISTRICTS[o.governorate].indexOf(o.district)<0)throw new Error('INVALID_ORDER');
   if(o.altPhone&&(!canonicalPhone_(o.altPhone)||canonicalPhone_(o.altPhone)===canonicalPhone_(o.phone)))throw new Error('INVALID_ALT_PHONE');
   if(!Array.isArray(raw.items)||raw.items.some(function(i){return !i||!Object.prototype.hasOwnProperty.call(PRODUCTS,i.productId);}))throw new Error('INVALID_PRODUCT');
-  var result=sanitizeItems_(raw.items);
+  var result=sanitizeItems_(raw.items,existingItems);
   if(!result.ok||!result.items.length)throw new Error('INVALID_ITEMS');
   o.items=result.items.map(function(i){return {productId:i.productId,qty:i.qty,folderQty:i.folderQty,paperQty:i.paperQty};});
   return {order:o,items:result.items,totals:calculateTotals_(result.items,o.governorate,0)};
@@ -162,7 +162,7 @@ function waEditableOrder_(d){
 }
 function waPrepareEdit_(a,raw){
   var row=a.values,teachers=customerEditTeachers_(row[16]),parsed=customerEditParse_(row,teachers),order=Object.assign({},raw,{phone:row[3],altPhone:Object.prototype.hasOwnProperty.call(raw,'altPhone')?raw.altPhone:row[4]}),clean,totals;
-  if(parsed.editable){clean=waCleanOrder_(order);var active=teachers.filter(function(t){return t.values[5]!=='ملغي';}).map(function(t){return {id:t.values[0],teacherName:t.values[2],phone:t.values[4],grade:t.values[9]};});
+  if(parsed.editable){clean=waCleanOrder_(order,parsed.items);var active=teachers.filter(function(t){return t.values[5]!=='ملغي';}).map(function(t){return {id:t.values[0],teacherName:t.values[2],phone:t.values[4],grade:t.values[9]};});
     customerEditAjyalPlan_(teachers,active,clean.items,row);totals=calculateTotals_(clean.items,clean.order.governorate,active.length,parsed.totals.ajyalUnitPrice);clean.totals=totals;clean.teachers=active;
   }else{
     if(!Array.isArray(order.items)||order.items.length)throw Error('MANUAL_REVIEW');

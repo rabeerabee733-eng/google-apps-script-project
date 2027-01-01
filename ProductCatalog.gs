@@ -27,15 +27,29 @@ function catalogApply_(base){
  });
  Object.keys(base).forEach(function(id){var p=base[id];if(/^grade[123]_bag$|^prep_grade[123]$|^extra_plans_grade[123]$|^(?:english|kindergarten)_preparation$/.test(id)){p.bookingSeason=catalogBookingSeason_();if(p.description.indexOf(p.bookingSeason)===-1)p.description+=' الحجوزات القادمة: '+p.bookingSeason+'.';}});
  if(typeof businessApplySeasons_==='function')businessApplySeasons_(base,props);
+ base.english_preparation.legacyOnly=true;
  var order=['grade1_bag','grade2_bag','grade3_bag','monthly_tests_grade1','monthly_tests_grade2','monthly_tests_grade3','extra_plans_grade1','extra_plans_grade2','extra_plans_grade3','prep_grade1','prep_grade2','prep_grade3','english_preparation','kindergarten_preparation'],sorted={};order.concat(Object.keys(base)).forEach(function(id){if(base[id])sorted[id]=base[id];});return sorted;
 }
-function catalogView_(){return {ok:true,revision:portalDigest_(JSON.stringify(PRODUCTS)),products:PRODUCTS,bookingSeason:catalogBookingSeason_(),districts:DISTRICTS,delivery:{amman:2,other:3},canonical:true};}
+// Keep historical names and bundle rules in PRODUCTS for receipts, exports and customer edits.
+// A catalog override must never make a retired print SKU orderable again.
+function bookingCatalogProducts_(existingItems){
+ var visible={};
+ Object.keys(PRODUCTS).forEach(function(id){
+  if(PRODUCTS[id].legacyOnly&&!(existingItems||[]).some(function(item){return item.productId===id;}))return;
+  visible[id]=Object.assign({},PRODUCTS[id]);
+ });
+ Object.keys(visible).forEach(function(id){
+  if(Array.isArray(visible[id].bundleWith))visible[id].bundleWith=visible[id].bundleWith.filter(function(key){return Object.prototype.hasOwnProperty.call(visible,key);});
+ });
+ return visible;
+}
+function catalogView_(){return {ok:true,revision:portalDigest_(JSON.stringify(PRODUCTS)),products:bookingCatalogProducts_(),bookingSeason:catalogBookingSeason_(),districts:DISTRICTS,delivery:{amman:2,other:3},canonical:true};}
 function catalogUpdate_(d){
  var lock=LockService.getScriptLock();lock.waitLock(20000);
  try{
   // Re-read inside the lock: a second editor cannot overwrite an unseen revision.
   catalogApply_(PRODUCTS);if(d.revision!==catalogView_().revision)return waFail_('STALE_CATALOG');
-  var p=d.product,id=d.id;if(!Object.prototype.hasOwnProperty.call(PRODUCTS,id)||!p||!Number.isFinite(p.price)||p.price<=0||p.price>10000||Math.round(p.price*1000)!==p.price*1000||typeof p.soldOut!=='boolean'||typeof p.description!=='string'||p.description.length<3||p.description.length>1500||!Array.isArray(p.aliases)||p.aliases.length>20)return waFail_('INVALID_PRODUCT');
+  var p=d.product,id=d.id;if(!Object.prototype.hasOwnProperty.call(PRODUCTS,id)||PRODUCTS[id].legacyOnly||!p||!Number.isFinite(p.price)||p.price<=0||p.price>10000||Math.round(p.price*1000)!==p.price*1000||typeof p.soldOut!=='boolean'||typeof p.description!=='string'||p.description.length<3||p.description.length>1500||!Array.isArray(p.aliases)||p.aliases.length>20)return waFail_('INVALID_PRODUCT');
   if(p.aliases.some(function(a){return typeof a!=='string'||!a.trim()||a.length>100;}))return waFail_('INVALID_PRODUCT');
   var value={price:p.price,soldOut:p.soldOut,description:p.description.trim(),aliases:p.aliases.map(function(a){return a.trim();})};
   var props=PropertiesService.getScriptProperties(),key='PRODUCT_V1_'+id,before=JSON.stringify({price:PRODUCTS[id].price,soldOut:PRODUCTS[id].soldOut===true,description:PRODUCTS[id].description,aliases:PRODUCTS[id].aliases}),old=props.getProperty(key);
